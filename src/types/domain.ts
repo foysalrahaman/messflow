@@ -90,7 +90,9 @@ export interface Deposit {
   amount_paisa: number;
   deposit_at: string;
   payment_method: PaymentMethod;
+  reference_code?: string | null;
   reference_note: string | null;
+  supersedes_deposit_id?: string | null;
   recorded_by: string;
   is_reversed: boolean;
   reversed_at: string | null;
@@ -110,12 +112,14 @@ export interface Expense {
   allocation_rule: AllocationRule;
   amount_paisa: number;
   description: string;
+  notes?: string | null;
   payment_source: PaymentSource;
   paid_by_member_id: string | null;
   approval_status: ApprovalStatus;
   approved_by: string | null;
   approved_at: string | null;
   receipt_path: string | null;
+  supersedes_expense_id?: string | null;
   recorded_by: string;
   is_reversed: boolean;
   reversed_at: string | null;
@@ -136,6 +140,9 @@ export interface ReimbursementPayout {
   reference_note: string | null;
   recorded_by: string;
   is_reversed: boolean;
+  reversed_at?: string | null;
+  reversed_by?: string | null;
+  reversal_reason?: string | null;
   created_at: string;
 }
 

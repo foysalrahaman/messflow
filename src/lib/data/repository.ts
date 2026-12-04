@@ -97,7 +97,13 @@ export interface RecordDepositInput {
   amount_paisa: number;
   deposit_at: string;
   payment_method: PaymentMethod;
+  reference_code?: string | null;
   reference_note?: string | null;
+}
+
+export interface CorrectDepositInput extends RecordDepositInput {
+  original_deposit_id: string;
+  reason: string;
 }
 
 export interface RecordOtherIncomeInput {
@@ -115,9 +121,15 @@ export interface RecordExpenseInput {
   allocation_rule: 'meal_rate' | 'equal_active' | 'meal_proportional' | 'custom';
   amount_paisa: number;
   description: string;
+  notes?: string | null;
   payment_source: PaymentSource;
   paid_by_member_id?: string | null;
   receipt_path?: string | null;
+}
+
+export interface CorrectExpenseInput extends RecordExpenseInput {
+  original_expense_id: string;
+  reason: string;
 }
 
 export interface PayReimbursementInput {
@@ -167,12 +179,16 @@ export interface MessRepository {
   updateGuestMeal(input: UpdateGuestMealInput, actorMemberId: string): Promise<GuestMealEntry>;
   voidGuestMeal(guestMealId: string, reason: string, actorMemberId: string): Promise<GuestMealEntry>;
   recordDeposit(input: RecordDepositInput, actorMemberId: string): Promise<Deposit>;
+  correctDeposit(input: CorrectDepositInput, actorMemberId: string): Promise<Deposit>;
   reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit>;
   recordOtherIncome(input: RecordOtherIncomeInput, actorMemberId: string): Promise<FundOtherIncome>;
+  reverseOtherIncome(incomeId: string, reason: string, actorMemberId: string): Promise<FundOtherIncome>;
   recordExpense(input: RecordExpenseInput, actorMemberId: string): Promise<Expense>;
+  correctExpense(input: CorrectExpenseInput, actorMemberId: string): Promise<Expense>;
   approveExpense(expenseId: string, approve: boolean, actorMemberId: string): Promise<Expense>;
   reverseExpense(expenseId: string, reason: string, actorMemberId: string): Promise<Expense>;
   payReimbursement(input: PayReimbursementInput, actorMemberId: string): Promise<ReimbursementPayout>;
+  reverseReimbursement(reimbursementId: string, reason: string, actorMemberId: string): Promise<ReimbursementPayout>;
   getMemberHistory(memberId: string): Promise<MemberHistoryBundle>;
   listAuditLogs(limit?: number): Promise<AuditLog[]>;
 }

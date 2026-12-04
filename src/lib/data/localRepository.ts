@@ -18,6 +18,8 @@ import type {
 import type {
   AddGuestMealInput,
   AddGuestStayInput,
+  CorrectDepositInput,
+  CorrectExpenseInput,
   CreateMemberInput,
   MemberHistoryBundle,
   MessRepository,
@@ -755,6 +757,7 @@ export class LocalMessRepository implements MessRepository {
       amount_paisa: Math.trunc(input.amount_paisa),
       deposit_at: input.deposit_at || ts,
       payment_method: input.payment_method,
+      reference_code: input.reference_code?.trim() || null,
       reference_note: input.reference_note?.trim() || null,
       recorded_by: actor.id,
       is_reversed: false,
@@ -800,6 +803,23 @@ export class LocalMessRepository implements MessRepository {
     });
     this.save(next);
     return structuredClone(deposit);
+  }
+
+  async correctDeposit(input: CorrectDepositInput, actorMemberId: string): Promise<Deposit> {
+    this.assertAdminOrManager(actorMemberId);
+    const existing = this.state.deposits.find((d) => d.idempotency_key === input.idempotency_key);
+    if (existing) return structuredClone(existing);
+
+    await this.reverseDeposit(input.original_deposit_id, input.reason, actorMemberId);
+    const created = await this.recordDeposit(input, actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.deposits.findIndex((d) => d.id === created.id);
+    if (idx >= 0) {
+      next.deposits[idx].supersedes_deposit_id = input.original_deposit_id;
+      this.save(next);
+      return structuredClone(next.deposits[idx]);
+    }
+    return created;
   }
 
   async reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit> {
@@ -918,6 +938,55 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(row);
   }
 
+  async reverseOtherIncome(
+    incomeId: string,
+    reason: string,
+    actorMemberId: string,
+  ): Promise<FundOtherIncome> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (!reason.trim()) throw new Error('Reversal reason is required.');
+
+    const next = structuredClone(this.state);
+    const idx = next.otherIncomes.findIndex((o) => o.id === incomeId);
+    if (idx === -1) throw new Error('Other income entry not found.');
+    const existing = next.otherIncomes[idx];
+    if (existing.is_reversed) return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.income_at.slice(0, 10));
+    const ts = nowIso();
+    const updated: FundOtherIncome = {
+      ...existing,
+      is_reversed: true,
+      reversed_at: ts,
+      reversed_by: actor.id,
+      reversal_reason: reason.trim(),
+    };
+    next.otherIncomes[idx] = updated;
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      entry_type: 'other_income_reversal',
+      direction: 'outflow',
+      amount_paisa: existing.amount_paisa,
+      source_table: 'fund_other_incomes',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: reason.trim(),
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'fund_other_incomes',
+      record_id: existing.id,
+      action: 'REVERSE_OTHER_INCOME',
+      actor_member_id: actor.id,
+      reason: reason.trim(),
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
   async recordExpense(input: RecordExpenseInput, actorMemberId: string): Promise<Expense> {
     const actor = this.getActor(actorMemberId);
     if (actor.role === 'viewer') throw new Error('Viewers cannot record expenses.');
@@ -949,6 +1018,7 @@ export class LocalMessRepository implements MessRepository {
       allocation_rule: rule,
       amount_paisa: Math.trunc(input.amount_paisa),
       description: input.description.trim(),
+      notes: input.notes?.trim() || null,
       payment_source: input.payment_source,
       paid_by_member_id:
         input.payment_source === 'personal_member' ? input.paid_by_member_id ?? null : null,
@@ -1014,6 +1084,23 @@ export class LocalMessRepository implements MessRepository {
         note: expense.description,
       });
     }
+  }
+
+  async correctExpense(input: CorrectExpenseInput, actorMemberId: string): Promise<Expense> {
+    this.assertAdminOrManager(actorMemberId);
+    const existing = this.state.expenses.find((e) => e.idempotency_key === input.idempotency_key);
+    if (existing) return structuredClone(existing);
+
+    await this.reverseExpense(input.original_expense_id, input.reason, actorMemberId);
+    const created = await this.recordExpense(input, actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.expenses.findIndex((e) => e.id === created.id);
+    if (idx >= 0) {
+      next.expenses[idx].supersedes_expense_id = input.original_expense_id;
+      this.save(next);
+      return structuredClone(next.expenses[idx]);
+    }
+    return created;
   }
 
   async approveExpense(
@@ -1205,6 +1292,67 @@ export class LocalMessRepository implements MessRepository {
     });
     this.save(next);
     return structuredClone(payout);
+  }
+
+  async reverseReimbursement(
+    reimbursementId: string,
+    reason: string,
+    actorMemberId: string,
+  ): Promise<ReimbursementPayout> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (!reason.trim()) throw new Error('Reversal reason is required.');
+
+    const next = structuredClone(this.state);
+    const idx = next.reimbursements.findIndex((r) => r.id === reimbursementId);
+    if (idx === -1) throw new Error('Reimbursement payout not found.');
+    const existing = next.reimbursements[idx];
+    if (existing.is_reversed) return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.payout_at.slice(0, 10));
+    const ts = nowIso();
+    const updated: ReimbursementPayout = {
+      ...existing,
+      is_reversed: true,
+      reversed_at: ts,
+      reversed_by: actor.id,
+      reversal_reason: reason.trim(),
+    };
+    next.reimbursements[idx] = updated;
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      entry_type: 'reimbursement_reversal',
+      direction: 'inflow',
+      amount_paisa: existing.amount_paisa,
+      source_table: 'reimbursement_payouts',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: reason.trim(),
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      member_id: existing.member_id,
+      entry_type: 'reimbursement_reversal',
+      signed_amount_paisa: existing.amount_paisa,
+      source_table: 'reimbursement_payouts',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: reason.trim(),
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'reimbursement_payouts',
+      record_id: existing.id,
+      action: 'REVERSE_REIMBURSEMENT',
+      actor_member_id: actor.id,
+      reason: reason.trim(),
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
   }
 
   async getMemberHistory(memberId: string): Promise<MemberHistoryBundle> {

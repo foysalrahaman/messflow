@@ -18,6 +18,8 @@ import type {
 import type {
   AddGuestMealInput,
   AddGuestStayInput,
+  CorrectDepositInput,
+  CorrectExpenseInput,
   CreateMemberInput,
   MemberHistoryBundle,
   MessRepository,
@@ -326,6 +328,24 @@ export class SupabaseMessRepository implements MessRepository {
       p_deposit_at: input.deposit_at,
       p_payment_method: input.payment_method,
       p_reference_note: input.reference_note ?? null,
+      p_reference_code: input.reference_code ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Deposit;
+  }
+
+  async correctDeposit(input: CorrectDepositInput): Promise<Deposit> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_correct_deposit', {
+      p_original_deposit_id: input.original_deposit_id,
+      p_idempotency_key: input.idempotency_key,
+      p_member_id: input.member_id,
+      p_amount_paisa: input.amount_paisa,
+      p_deposit_at: input.deposit_at,
+      p_payment_method: input.payment_method,
+      p_reference_code: input.reference_code ?? null,
+      p_reference_note: input.reference_note ?? null,
+      p_reason: input.reason,
     });
     if (error) throw new Error(error.message);
     return data as Deposit;
@@ -354,6 +374,16 @@ export class SupabaseMessRepository implements MessRepository {
     return data as FundOtherIncome;
   }
 
+  async reverseOtherIncome(incomeId: string, reason: string): Promise<FundOtherIncome> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_reverse_other_income', {
+      p_income_id: incomeId,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+    return data as FundOtherIncome;
+  }
+
   async recordExpense(input: RecordExpenseInput): Promise<Expense> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_record_expense', {
@@ -366,6 +396,27 @@ export class SupabaseMessRepository implements MessRepository {
       p_payment_source: input.payment_source,
       p_paid_by_member_id: input.paid_by_member_id ?? null,
       p_receipt_path: input.receipt_path ?? null,
+      p_notes: input.notes ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Expense;
+  }
+
+  async correctExpense(input: CorrectExpenseInput): Promise<Expense> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_correct_expense', {
+      p_original_expense_id: input.original_expense_id,
+      p_idempotency_key: input.idempotency_key,
+      p_expense_date: input.expense_date,
+      p_category: input.category,
+      p_allocation_rule: input.allocation_rule,
+      p_amount_paisa: input.amount_paisa,
+      p_description: input.description,
+      p_payment_source: input.payment_source,
+      p_paid_by_member_id: input.paid_by_member_id ?? null,
+      p_receipt_path: input.receipt_path ?? null,
+      p_notes: input.notes ?? null,
+      p_reason: input.reason,
     });
     if (error) throw new Error(error.message);
     return data as Expense;
@@ -400,6 +451,16 @@ export class SupabaseMessRepository implements MessRepository {
       p_payout_at: input.payout_at,
       p_payment_method: input.payment_method,
       p_reference_note: input.reference_note ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as ReimbursementPayout;
+  }
+
+  async reverseReimbursement(reimbursementId: string, reason: string): Promise<ReimbursementPayout> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_reverse_reimbursement', {
+      p_reimbursement_id: reimbursementId,
+      p_reason: reason,
     });
     if (error) throw new Error(error.message);
     return data as ReimbursementPayout;

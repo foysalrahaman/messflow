@@ -1,0 +1,555 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { Ban, Pencil, Plus, Search, Wallet } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { RoleGuard } from '@/components/auth/RoleGuard';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  CurrencyText,
+  EmptyState,
+  FieldLabel,
+  Modal,
+  PageHeader,
+  SkeletonRow,
+  StatCard,
+} from '@/components/ui/Primitives';
+import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
+import { normalizeAppError } from '@/lib/errors';
+import { formatBdt, parseBdtToPaisa } from '@/lib/money';
+import type { Deposit, Member, PaymentMethod } from '@/types/domain';
+
+const depositSchema = z.object({
+  member_id: z.string().min(1, 'Select a member'),
+  amount_bdt: z
+    .string()
+    .trim()
+    .refine((v) => {
+      try {
+        return parseBdtToPaisa(v) > 0;
+      } catch {
+        return false;
+      }
+    }, 'Enter a positive BDT amount (max 2 decimals)'),
+  deposit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Valid date required'),
+  payment_method: z.enum(['cash', 'bkash', 'nagad', 'bank', 'other']),
+  reference_code: z.string().trim(),
+  reference_note: z.string().trim(),
+  correction_reason: z.string().trim(),
+});
+
+type DepositValues = z.infer<typeof depositSchema>;
+
+function DepositFormModal({
+  open,
+  editingDeposit,
+  activeMonthId,
+  members,
+  onClose,
+}: {
+  open: boolean;
+  editingDeposit: Deposit | null;
+  activeMonthId: string;
+  members: Member[];
+  onClose: () => void;
+}) {
+  const { repository, currentMember } = useAuth();
+  const queryClient = useQueryClient();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+
+  const today = new Date().toISOString().slice(0, 10);
+  const defaultDate = today.startsWith(activeMonthId) ? today : `${activeMonthId}-01`;
+
+  const {
+    register,
+    reset,
+    watch,
+    setValue,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<DepositValues>({
+    resolver: zodResolver(depositSchema),
+  });
+
+  const selectedMemberId = watch('member_id');
+
+  useEffect(() => {
+    if (!open) return;
+    setSubmitError(null);
+    setIdempotencyKey(crypto.randomUUID());
+    if (editingDeposit) {
+      reset({
+        member_id: editingDeposit.member_id,
+        amount_bdt: (editingDeposit.amount_paisa / 100).toFixed(2),
+        deposit_date: editingDeposit.deposit_at.slice(0, 10),
+        payment_method: editingDeposit.payment_method,
+        reference_code: editingDeposit.reference_code ?? '',
+        reference_note: editingDeposit.reference_note ?? '',
+        correction_reason: '',
+      });
+    } else {
+      reset({
+        member_id: members.find((m) => m.is_active)?.id ?? members[0]?.id ?? '',
+        amount_bdt: '',
+        deposit_date: defaultDate,
+        payment_method: 'cash',
+        reference_code: '',
+        reference_note: '',
+        correction_reason: 'Initial entry',
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingDeposit, defaultDate, reset]);
+
+  useEffect(() => {
+    if (open && !editingDeposit && !selectedMemberId && members.length > 0) {
+      setValue('member_id', members.find((m) => m.is_active)?.id ?? members[0].id);
+    }
+  }, [open, editingDeposit, selectedMemberId, members, setValue]);
+
+  const onSubmit = async (values: DepositValues) => {
+    if (!currentMember) return;
+    setSubmitError(null);
+    const amountPaisa = parseBdtToPaisa(values.amount_bdt);
+
+    try {
+      if (editingDeposit) {
+        if (!values.correction_reason.trim()) {
+          setSubmitError('A correction reason is required to safely replace a deposit.');
+          return;
+        }
+        await repository.correctDeposit(
+          {
+            original_deposit_id: editingDeposit.id,
+            idempotency_key: idempotencyKey,
+            member_id: values.member_id,
+            amount_paisa: amountPaisa,
+            deposit_at: `${values.deposit_date}T12:00:00.000Z`,
+            payment_method: values.payment_method as PaymentMethod,
+            reference_code: values.reference_code || null,
+            reference_note: values.reference_note || null,
+            reason: values.correction_reason,
+          },
+          currentMember.id,
+        );
+      } else {
+        await repository.recordDeposit(
+          {
+            idempotency_key: idempotencyKey,
+            member_id: values.member_id,
+            amount_paisa: amountPaisa,
+            deposit_at: `${values.deposit_date}T12:00:00.000Z`,
+            payment_method: values.payment_method as PaymentMethod,
+            reference_code: values.reference_code || null,
+            reference_note: values.reference_note || null,
+          },
+          currentMember.id,
+        );
+      }
+
+      setIdempotencyKey(crypto.randomUUID());
+      await queryClient.invalidateQueries({ queryKey: ['month-data'] });
+      onClose();
+    } catch (err) {
+      setSubmitError(normalizeAppError(err).message);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={editingDeposit ? `Correct Deposit: ${editingDeposit.transaction_code}` : 'Record Member Deposit'}
+      description={
+        editingDeposit
+          ? 'Atomically reverses the original deposit and posts a corrected replacement with full audit trail.'
+          : 'Deposits increase both Central Mess Fund cash and the depositing member’s financial credit.'
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <FieldLabel htmlFor="dep-member" label="Member" required error={errors.member_id?.message}>
+            <select
+              id="dep-member"
+              {...register('member_id')}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.display_name}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
+
+          <FieldLabel htmlFor="dep-amount" label="Amount (BDT)" required error={errors.amount_bdt?.message}>
+            <input
+              id="dep-amount"
+              {...register('amount_bdt')}
+              placeholder="1500.00"
+              className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <FieldLabel htmlFor="dep-date" label="Deposit Date" required error={errors.deposit_date?.message}>
+            <input
+              id="dep-date"
+              type="date"
+              {...register('deposit_date')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+
+          <FieldLabel htmlFor="dep-method" label="Payment Method" required error={errors.payment_method?.message}>
+            <select
+              id="dep-method"
+              {...register('payment_method')}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="cash">Cash</option>
+              <option value="bkash">bKash</option>
+              <option value="nagad">Nagad</option>
+              <option value="bank">Bank Transfer</option>
+              <option value="other">Other</option>
+            </select>
+          </FieldLabel>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <FieldLabel htmlFor="dep-ref" label="External Reference (TrxID)">
+            <input
+              id="dep-ref"
+              {...register('reference_code')}
+              placeholder="e.g., bKash TrxID"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+
+          <FieldLabel htmlFor="dep-note" label="Note">
+            <input
+              id="dep-note"
+              {...register('reference_note')}
+              placeholder="Optional description"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+        </div>
+
+        {editingDeposit && (
+          <FieldLabel htmlFor="dep-reason" label="Correction Reason" required>
+            <input
+              id="dep-reason"
+              {...register('correction_reason')}
+              placeholder="Explain why this deposit is being corrected"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+        )}
+
+        {submitError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {submitError}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={isSubmitting}>
+            {editingDeposit ? 'Save Corrected Deposit' : 'Post Deposit'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function DepositsPage({
+  activeMonthId,
+  members,
+}: {
+  activeMonthId: string;
+  members: Member[];
+}) {
+  const { repository, currentMember } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'posted' | 'reversed'>('all');
+  const [memberFilter, setMemberFilter] = useState<string>('all');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingDeposit, setEditingDeposit] = useState<Deposit | null>(null);
+  const [reverseTarget, setReverseTarget] = useState<Deposit | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const monthQuery = useQuery({
+    queryKey: ['month-data', activeMonthId],
+    queryFn: () => repository.getMonthData(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
+  const reverseMutation = useMutation({
+    mutationFn: async (vars: { id: string; reason: string }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.reverseDeposit(vars.id, vars.reason, currentMember.id);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      setReverseTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+    },
+    onError: (err) => setActionError(normalizeAppError(err).message),
+  });
+
+  const memberNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members) map.set(m.id, m.display_name);
+    return map;
+  }, [members]);
+
+  const deposits = monthQuery.data?.deposits ?? [];
+  const isClosed = monthQuery.data?.month.status === 'closed';
+  const postedDeposits = deposits.filter((d) => !d.is_reversed);
+  const totalPostedPaisa = postedDeposits.reduce((acc, d) => acc + d.amount_paisa, 0);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return deposits.filter((d) => {
+      if (statusFilter === 'posted' && d.is_reversed) return false;
+      if (statusFilter === 'reversed' && !d.is_reversed) return false;
+      if (memberFilter !== 'all' && d.member_id !== memberFilter) return false;
+      if (!q) return true;
+      const memberName = (memberNameMap.get(d.member_id) ?? '').toLowerCase();
+      return (
+        d.transaction_code.toLowerCase().includes(q) ||
+        memberName.includes(q) ||
+        (d.reference_code?.toLowerCase().includes(q) ?? false) ||
+        (d.reference_note?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [deposits, statusFilter, memberFilter, search, memberNameMap]);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Member Deposits"
+        subtitle={`${activeMonthId} · Every deposit credits both the Central Mess Fund and the member’s ledger`}
+        badge={
+          <Badge tone={isClosed ? 'slate' : 'emerald'}>
+            {isClosed ? 'Month Closed' : 'Open Month'}
+          </Badge>
+        }
+        actions={
+          !isClosed && (
+            <RoleGuard allowed={['admin', 'manager']}>
+              <Button
+                onClick={() => {
+                  setEditingDeposit(null);
+                  setModalOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Record Deposit
+              </Button>
+            </RoleGuard>
+          )
+        }
+      />
+
+      {actionError && <AlertBanner tone="error" title="Deposit action failed" description={actionError} />}
+
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <StatCard
+          label="Total Posted Deposits"
+          value={formatBdt(totalPostedPaisa)}
+          icon={<Wallet className="h-4 w-4" />}
+          highlighted
+        />
+        <StatCard label="Active Transactions" value={String(postedDeposits.length)} />
+        <StatCard label="Reversed Entries" value={String(deposits.length - postedDeposits.length)} />
+      </div>
+
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-xs">
+            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search code, member, reference..."
+              className="w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter deposits by member"
+              value={memberFilter}
+              onChange={(e) => setMemberFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+            >
+              <option value="all">All Members</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.display_name}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+              {(['all', 'posted', 'reversed'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${
+                    statusFilter === st ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {monthQuery.isLoading ? (
+          <SkeletonRow rows={4} />
+        ) : (
+          <ResponsiveTable
+            rows={filtered}
+            keyExtractor={(d) => d.id}
+            emptyState={
+              <EmptyState
+                icon={<Wallet className="h-5 w-5" />}
+                title="No deposits recorded"
+                description="Record cash, bKash, Nagad, or bank deposits here."
+              />
+            }
+            columns={[
+              {
+                key: 'code',
+                header: 'Txn ID & Date',
+                render: (d) => (
+                  <div>
+                    <span className="font-mono-num text-xs font-semibold text-slate-900">
+                      {d.transaction_code}
+                    </span>
+                    <span className="block text-xs text-slate-500">{d.deposit_at.slice(0, 10)}</span>
+                  </div>
+                ),
+              },
+              {
+                key: 'member',
+                header: 'Member',
+                render: (d) => (
+                  <span className="font-semibold text-slate-900">
+                    {memberNameMap.get(d.member_id) ?? 'Unknown'}
+                  </span>
+                ),
+              },
+              {
+                key: 'method',
+                header: 'Method & Ref',
+                render: (d) => (
+                  <div>
+                    <Badge tone="slate">{d.payment_method}</Badge>
+                    {(d.reference_code || d.reference_note) && (
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        {[d.reference_code, d.reference_note].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                render: (d) => (
+                  <Badge tone={d.is_reversed ? 'rose' : 'emerald'}>
+                    {d.is_reversed ? 'Reversed' : 'Posted'}
+                  </Badge>
+                ),
+              },
+              {
+                key: 'amount',
+                header: 'Amount',
+                align: 'right',
+                render: (d) => (
+                  <CurrencyText paisa={d.amount_paisa} colorSemantic={!d.is_reversed} />
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'right',
+                render: (d) =>
+                  !isClosed &&
+                  !d.is_reversed && (
+                    <RoleGuard allowed={['admin', 'manager']}>
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Edit deposit ${d.transaction_code}`}
+                          onClick={() => {
+                            setEditingDeposit(d);
+                            setModalOpen(true);
+                          }}
+                          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Reverse deposit ${d.transaction_code}`}
+                          onClick={() => setReverseTarget(d)}
+                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </RoleGuard>
+                  ),
+              },
+            ]}
+          />
+        )}
+      </Card>
+
+      <DepositFormModal
+        open={modalOpen}
+        editingDeposit={editingDeposit}
+        activeMonthId={activeMonthId}
+        members={members}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingDeposit(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(reverseTarget)}
+        title={`Reverse Deposit: ${reverseTarget?.transaction_code ?? ''}`}
+        description={`Reverses ${reverseTarget ? formatBdt(reverseTarget.amount_paisa) : ''} from both the Central Mess Fund and the member's credit ledger while preserving audit history.`}
+        confirmLabel="Confirm Reversal"
+        requireReason
+        loading={reverseMutation.isPending}
+        onCancel={() => setReverseTarget(null)}
+        onConfirm={(reason) =>
+          reverseTarget && reason && reverseMutation.mutate({ id: reverseTarget.id, reason })
+        }
+      />
+    </div>
+  );
+}

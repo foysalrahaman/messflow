@@ -12,12 +12,10 @@ import { MembersPage } from '@/pages/MembersPage';
 import { MemberDetailPage } from '@/pages/MemberDetailPage';
 import { MealsPage } from '@/pages/MealsPage';
 import { GuestsPage } from '@/pages/GuestsPage';
+import { ExpensesPage } from '@/pages/ExpensesPage';
+import { DepositsPage } from '@/pages/DepositsPage';
+import { CentralFundPage } from '@/pages/CentralFundPage';
 import { DemoDashboardPage } from '@/pages/demo/DemoDashboardPage';
-import {
-  DemoCentralFundPage,
-  DemoDepositsPage,
-  DemoExpensesPage,
-} from '@/pages/demo/DemoFinancePages';
 import {
   DemoHistoryPage,
   DemoReportsPage,
@@ -86,7 +84,7 @@ function AuthenticatedRoutes() {
           path="/expenses"
           element={
             <ProtectedRoute>
-              <DemoExpensesPage />
+              <ExpensesPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
@@ -94,7 +92,7 @@ function AuthenticatedRoutes() {
           path="/deposits"
           element={
             <ProtectedRoute>
-              <DemoDepositsPage />
+              <DepositsPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
@@ -102,7 +100,7 @@ function AuthenticatedRoutes() {
           path="/fund"
           element={
             <ProtectedRoute>
-              <DemoCentralFundPage />
+              <CentralFundPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
