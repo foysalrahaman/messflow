@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/Primitives';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { computeMonthAccounting, type MemberFinancialSummary } from '@/lib/accounting';
-import { formatMonthLabel, shiftMonthId } from '@/lib/calendar';
+import { formatMonthLabel, getMonthDates, shiftMonthId } from '@/lib/calendar';
 import { formatBdt, formatMealUnits } from '@/lib/money';
 import type { Member } from '@/types/domain';
 
@@ -74,6 +74,9 @@ export function DashboardPage({
     queryFn: () => repository.getAllMonthsSummaryData(),
     enabled: Boolean(currentMember),
   });
+
+  const [analyticsMode, setAnalyticsMode] = useState<'spend' | 'meals' | 'rate'>('spend');
+  const [selectedDayIso, setSelectedDayIso] = useState<string | null>(null);
 
   const data = monthQuery.data;
   const householdRule = settingsQuery.data?.default_household_rule ?? 'equal_active';
@@ -138,6 +141,72 @@ export function DashboardPage({
   }, [report, priorTrend]);
 
   const todayIso = new Date().toISOString().slice(0, 10);
+
+  const dailyAnalytics = useMemo(() => {
+    const days = getMonthDates(activeMonthId);
+    if (!data) return [];
+
+    let cumFoodPaisa = 0;
+    let cumUnitsMilli = 0;
+
+    return days.map((day) => {
+      const dayExpenses = data.expenses.filter(
+        (e) => e.expense_date === day.date && !e.is_reversed && e.approval_status === 'approved',
+      );
+      const spendPaisa = dayExpenses.reduce((acc, e) => acc + e.amount_paisa, 0);
+      const foodPaisa = dayExpenses
+        .filter((e) => e.is_food_eligible)
+        .reduce((acc, e) => acc + e.amount_paisa, 0);
+
+      const depositPaisa = data.deposits
+        .filter((d) => d.deposit_at.slice(0, 10) === day.date && !d.is_reversed)
+        .reduce((acc, d) => acc + d.amount_paisa, 0);
+
+      const regularUnitsMilli = data.mealEntries
+        .filter((m) => m.meal_date === day.date && m.is_active)
+        .reduce((acc, m) => acc + m.units_milli, 0);
+
+      const guestUnitsMilli = data.guestMealEntries
+        .filter((g) => g.meal_date === day.date && !g.is_voided)
+        .reduce((acc, g) => acc + g.units_milli, 0);
+
+      const totalUnitsMilli = regularUnitsMilli + guestUnitsMilli;
+      cumFoodPaisa += foodPaisa;
+      cumUnitsMilli += totalUnitsMilli;
+
+      const runningMillRatePaisa =
+        cumUnitsMilli > 0 ? Math.round((cumFoodPaisa * 1000) / cumUnitsMilli) : 0;
+
+      return {
+        ...day,
+        spendPaisa,
+        foodPaisa,
+        depositPaisa,
+        regularUnitsMilli,
+        guestUnitsMilli,
+        totalUnitsMilli,
+        runningMillRatePaisa,
+      };
+    });
+  }, [activeMonthId, data]);
+
+  const activeDayRow = useMemo(() => {
+    if (dailyAnalytics.length === 0) return null;
+    if (selectedDayIso) {
+      const explicit = dailyAnalytics.find((d) => d.date === selectedDayIso);
+      if (explicit) return explicit;
+    }
+    const todayMatch = dailyAnalytics.find((d) => d.date === todayIso);
+    if (todayMatch) return todayMatch;
+    const latestActive = [...dailyAnalytics]
+      .reverse()
+      .find((d) => d.spendPaisa > 0 || d.totalUnitsMilli > 0 || d.depositPaisa > 0);
+    return latestActive ?? dailyAnalytics[0];
+  }, [dailyAnalytics, selectedDayIso, todayIso]);
+
+  const maxDailySpend = Math.max(1, ...dailyAnalytics.map((d) => d.spendPaisa));
+  const maxDailyMeals = Math.max(1, ...dailyAnalytics.map((d) => d.totalUnitsMilli));
+  const maxDailyRate = Math.max(1, ...dailyAnalytics.map((d) => d.runningMillRatePaisa));
   const todayMealsSummary = useMemo(() => {
     if (!data) return { rows: [], guestUnitsMilli: 0 };
     const activeMembers = members.filter((m) => m.is_active);
@@ -219,8 +288,6 @@ export function DashboardPage({
 
     return list.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
   }, [data, members]);
-
-  const maxTrendExpense = Math.max(1, ...trends.map((t) => t.totalExpensesPaisa));
 
   return (
     <div className="space-y-5">
@@ -323,65 +390,147 @@ export function DashboardPage({
               </div>
             </div>
 
-            {/* Right: Visual Analytics Column Chart + Quick Action Strip */}
+            {/* Right: Daily Date-Wise Analytics Chart + Selected Day Summary */}
             <Card className="flex flex-col justify-between p-5 xl:col-span-5">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Spending &amp; Mill Rate Trend</h2>
+                  <h2 className="text-sm font-bold text-slate-900">Daily Activity &amp; Trend</h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Active spend:{' '}
-                    <strong className="font-mono-num text-slate-900">
-                      {formatBdt(report.totalExpensesPaisa)}
-                    </strong>
+                    {analyticsMode === 'spend' && (
+                      <>
+                        Month Spend:{' '}
+                        <strong className="font-mono-num text-slate-900">
+                          {formatBdt(report.totalExpensesPaisa)}
+                        </strong>
+                      </>
+                    )}
+                    {analyticsMode === 'meals' && (
+                      <>
+                        Total Meals:{' '}
+                        <strong className="font-mono-num text-slate-900">
+                          {formatMealUnits(report.totalMealUnitsMilli)}
+                        </strong>{' '}
+                        ({formatMealUnits(report.totalRegularMealUnitsMilli)} reg +{' '}
+                        {formatMealUnits(report.totalGuestMealUnitsMilli)} guest)
+                      </>
+                    )}
+                    {analyticsMode === 'rate' && (
+                      <>
+                        Live Mill Rate:{' '}
+                        <strong className="font-mono-num text-slate-900">
+                          {formatBdt(report.liveMillRatePaisa)}
+                        </strong>
+                      </>
+                    )}
                   </p>
                 </div>
-                <Badge tone="indigo">{formatMonthLabel(activeMonthId)}</Badge>
+
+                <div className="flex rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
+                  {(
+                    [
+                      ['spend', 'Spend'],
+                      ['meals', 'Meals'],
+                      ['rate', 'Rate'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setAnalyticsMode(mode)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        analyticsMode === mode
+                          ? 'bg-violet-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {trends.length === 0 ? (
-                <div className="my-6 text-center text-xs text-slate-400">
-                  Monthly chart bars appear as accounting months are tracked.
-                </div>
-              ) : (
-                <div className="mt-5 flex h-40 items-end justify-between gap-2.5 pt-4">
-                  {trends.map((t) => {
-                    const isCurrent = t.monthId === activeMonthId;
-                    const heightPct = Math.max(
-                      18,
-                      Math.round((t.totalExpensesPaisa / maxTrendExpense) * 100),
-                    );
+              <div className="mt-4">
+                <div className="flex h-28 items-end gap-[3px]">
+                  {dailyAnalytics.map((day) => {
+                    const isSelected = activeDayRow?.date === day.date;
+                    const metric =
+                      analyticsMode === 'spend'
+                        ? day.spendPaisa
+                        : analyticsMode === 'meals'
+                          ? day.totalUnitsMilli
+                          : day.runningMillRatePaisa;
+                    const maxMetric =
+                      analyticsMode === 'spend'
+                        ? maxDailySpend
+                        : analyticsMode === 'meals'
+                          ? maxDailyMeals
+                          : maxDailyRate;
+                    const hasValue = metric > 0;
+                    const heightPct = hasValue
+                      ? Math.max(16, Math.round((metric / maxMetric) * 100))
+                      : 10;
+
                     return (
-                      <div
-                        key={t.monthId}
-                        className="flex flex-1 flex-col items-center gap-2"
-                        title={`${t.label} · Rate ${formatBdt(t.millRatePaisa)} · Spend ${formatBdt(t.totalExpensesPaisa)}`}
+                      <button
+                        key={day.date}
+                        type="button"
+                        onClick={() => setSelectedDayIso(day.date)}
+                        aria-label={`${day.date} analytics`}
+                        title={`${day.date} (${day.shortWeekday}) · Spend ${formatBdt(day.spendPaisa)} · Meals ${formatMealUnits(day.totalUnitsMilli)} · Rate ${formatBdt(day.runningMillRatePaisa)}`}
+                        className="group flex h-full flex-1 flex-col items-center justify-end focus:outline-none"
                       >
-                        <div className="flex h-28 w-full items-end justify-center">
-                          <div
-                            className={
-                              isCurrent
-                                ? 'bg-bar-stripes w-full max-w-12 rounded-xl bg-gradient-to-t from-violet-600 to-violet-400 shadow-sm transition-all'
-                                : 'w-full max-w-12 rounded-xl bg-[#eef1fa] transition-all hover:bg-[#e1e6f7]'
-                            }
-                            style={{ height: `${heightPct}%` }}
-                          />
-                        </div>
-                        <span
+                        <div
                           className={
-                            isCurrent
-                              ? 'text-[11px] font-bold text-slate-900'
-                              : 'text-[11px] font-medium text-slate-400'
+                            isSelected
+                              ? 'bg-bar-stripes w-full rounded-t-md shadow-2xs transition-all'
+                              : hasValue
+                                ? 'w-full rounded-t-md bg-violet-200 transition-all group-hover:bg-violet-400'
+                                : 'w-full rounded-t-md bg-[#edf0f8] transition-all group-hover:bg-slate-200'
                           }
-                        >
-                          {t.shortLabel}
-                        </span>
-                      </div>
+                          style={{ height: `${heightPct}%` }}
+                        />
+                      </button>
                     );
                   })}
                 </div>
+                <div className="mt-1.5 flex justify-between text-[10px] font-medium text-slate-400">
+                  <span>1</span>
+                  <span>10</span>
+                  <span>20</span>
+                  <span>{dailyAnalytics.length}</span>
+                </div>
+              </div>
+
+              {activeDayRow && (
+                <div className="mt-3 rounded-xl border border-slate-200/75 bg-[#f8f9fd] px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between font-bold text-slate-800">
+                    <span>
+                      {activeDayRow.date} · {activeDayRow.weekday}
+                    </span>
+                    <span className="font-mono-num text-violet-700">
+                      Rate {formatBdt(activeDayRow.runningMillRatePaisa)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <span>
+                      Spend: <strong className="font-mono-num text-slate-900">{formatBdt(activeDayRow.spendPaisa)}</strong>
+                    </span>
+                    <span>
+                      Meals:{' '}
+                      <strong className="font-mono-num text-slate-900">
+                        {formatMealUnits(activeDayRow.totalUnitsMilli)}
+                      </strong>{' '}
+                      (Reg {formatMealUnits(activeDayRow.regularUnitsMilli)} + Guest{' '}
+                      {formatMealUnits(activeDayRow.guestUnitsMilli)})
+                    </span>
+                    <span>
+                      Dep: <strong className="font-mono-num text-emerald-700">{formatBdt(activeDayRow.depositPaisa)}</strong>
+                    </span>
+                  </div>
+                </div>
               )}
 
-              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
                 <Link
                   to="/deposits"
                   className="flex flex-col items-center gap-1 rounded-xl bg-[#f6f7fb] py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-violet-50 hover:text-violet-700"

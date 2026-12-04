@@ -290,6 +290,7 @@ describe('Phase 07 Accounting Engine, Carryover, Settlements & Live Dashboard', 
       expect(screen.getAllByText('৳1,000.00').length).toBeGreaterThanOrEqual(1); // Monthly Deposits
       expect(screen.getAllByText('৳700.00').length).toBeGreaterThanOrEqual(1); // Monthly Expenses
       expect(screen.getByText('Fresh Groceries')).toBeInTheDocument();
+      expect(screen.getByText(/Daily Activity & Trend/i)).toBeInTheDocument();
     });
   });
 });
