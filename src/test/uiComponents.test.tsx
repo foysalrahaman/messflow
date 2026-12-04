@@ -23,7 +23,7 @@ describe('Reusable UI Component Library & Screen Designs', () => {
 
     const routes: Array<[string, RegExp]> = [
       ['/reports', /Member Statement Breakdown/i],
-      ['/settlements', /Pay to Central Mess Fund/i],
+      ['/settlements', /Member Owes the Central Fund/i],
       ['/history', /November 2026/i],
       ['/settings', /Default Household Expense Allocation Rule/i],
     ];

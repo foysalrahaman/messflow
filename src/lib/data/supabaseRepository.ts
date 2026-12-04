@@ -13,7 +13,9 @@ import type {
   MealSlot,
   Member,
   MessSettings,
+  MonthlyClosing,
   ReimbursementPayout,
+  SettlementTransaction,
 } from '@/types/domain';
 import type {
   AddGuestMealInput,
@@ -28,6 +30,7 @@ import type {
   RecordDepositInput,
   RecordExpenseInput,
   RecordOtherIncomeInput,
+  RecordSettlementInput,
   UpdateGuestMealInput,
   UpdateMemberInput,
 } from './repository';
@@ -137,45 +140,76 @@ export class SupabaseMessRepository implements MessRepository {
     const supabase = getSupabaseClient();
     const month = await this.ensureMonth(monthId);
 
-    const [mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes, ledgerRes] =
-      await Promise.all([
-        supabase.from('meal_entries').select('*').eq('month_id', monthId),
-        supabase
-          .from('guest_meal_entries')
-          .select('*')
-          .eq('month_id', monthId)
-          .order('meal_date', { ascending: false }),
-        supabase
-          .from('deposits')
-          .select('*')
-          .eq('month_id', monthId)
-          .order('deposit_at', { ascending: false }),
-        supabase
-          .from('expenses')
-          .select('*')
-          .eq('month_id', monthId)
-          .order('expense_date', { ascending: false }),
-        supabase
-          .from('reimbursement_payouts')
-          .select('*')
-          .eq('month_id', monthId)
-          .order('payout_at', { ascending: false }),
-        supabase
-          .from('fund_other_incomes')
-          .select('*')
-          .eq('month_id', monthId)
-          .order('income_at', { ascending: false }),
-        supabase
-          .from('fund_ledger_entries')
-          .select('*')
-          .eq('month_id', monthId)
-          .order('occurred_at', { ascending: false }),
-      ]);
+    const [
+      mealsRes,
+      guestsRes,
+      depositsRes,
+      expensesRes,
+      reimbRes,
+      incomeRes,
+      ledgerRes,
+      settlementsRes,
+      openingsRes,
+      closingRes,
+    ] = await Promise.all([
+      supabase.from('meal_entries').select('*').eq('month_id', monthId),
+      supabase
+        .from('guest_meal_entries')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('meal_date', { ascending: false }),
+      supabase
+        .from('deposits')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('deposit_at', { ascending: false }),
+      supabase
+        .from('expenses')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('expense_date', { ascending: false }),
+      supabase
+        .from('reimbursement_payouts')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('payout_at', { ascending: false }),
+      supabase
+        .from('fund_other_incomes')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('income_at', { ascending: false }),
+      supabase
+        .from('fund_ledger_entries')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('occurred_at', { ascending: false }),
+      supabase
+        .from('settlement_transactions')
+        .select('*')
+        .eq('month_id', monthId)
+        .order('settled_at', { ascending: false }),
+      supabase.from('period_member_openings').select('*').eq('month_id', monthId),
+      supabase.from('monthly_closings').select('*').eq('month_id', monthId).maybeSingle(),
+    ]);
 
-    const firstErr = [mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes, ledgerRes].find(
-      (r) => r.error,
-    )?.error;
+    const firstErr = [
+      mealsRes,
+      guestsRes,
+      depositsRes,
+      expensesRes,
+      reimbRes,
+      incomeRes,
+      ledgerRes,
+      settlementsRes,
+      openingsRes,
+      closingRes,
+    ].find((r) => r.error)?.error;
     if (firstErr) throw new Error(firstErr.message);
+
+    const memberOpenings: Record<string, number> = {};
+    for (const row of (openingsRes.data ?? []) as Array<{ member_id: string; opening_credit_paisa: number }>) {
+      memberOpenings[row.member_id] = row.opening_credit_paisa;
+    }
 
     return {
       month,
@@ -186,12 +220,15 @@ export class SupabaseMessRepository implements MessRepository {
       reimbursements: (reimbRes.data ?? []) as ReimbursementPayout[],
       otherIncomes: (incomeRes.data ?? []) as FundOtherIncome[],
       fundLedgerEntries: (ledgerRes.data ?? []) as FundLedgerEntry[],
+      settlements: (settlementsRes.data ?? []) as SettlementTransaction[],
+      memberOpenings,
+      closingSnapshot: (closingRes.data ?? null) as MonthlyClosing | null,
     };
   }
 
   async getAllMonthsSummaryData() {
     const supabase = getSupabaseClient();
-    const [monthsRes, mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes] =
+    const [monthsRes, mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes, stlRes, openingsRes] =
       await Promise.all([
         supabase.from('accounting_months').select('*').order('id', { ascending: true }),
         supabase.from('meal_entries').select('*'),
@@ -200,12 +237,32 @@ export class SupabaseMessRepository implements MessRepository {
         supabase.from('expenses').select('*'),
         supabase.from('reimbursement_payouts').select('*'),
         supabase.from('fund_other_incomes').select('*'),
+        supabase.from('settlement_transactions').select('*'),
+        supabase.from('period_member_openings').select('*'),
       ]);
 
-    const firstErr = [monthsRes, mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes].find(
-      (r) => r.error,
-    )?.error;
+    const firstErr = [
+      monthsRes,
+      mealsRes,
+      guestsRes,
+      depositsRes,
+      expensesRes,
+      reimbRes,
+      incomeRes,
+      stlRes,
+      openingsRes,
+    ].find((r) => r.error)?.error;
     if (firstErr) throw new Error(firstErr.message);
+
+    const memberOpeningsByMonth: Record<string, Record<string, number>> = {};
+    for (const row of (openingsRes.data ?? []) as Array<{
+      month_id: string;
+      member_id: string;
+      opening_credit_paisa: number;
+    }>) {
+      if (!memberOpeningsByMonth[row.month_id]) memberOpeningsByMonth[row.month_id] = {};
+      memberOpeningsByMonth[row.month_id][row.member_id] = row.opening_credit_paisa;
+    }
 
     return {
       months: (monthsRes.data ?? []) as AccountingMonth[],
@@ -215,6 +272,8 @@ export class SupabaseMessRepository implements MessRepository {
       expenses: (expensesRes.data ?? []) as Expense[],
       reimbursements: (reimbRes.data ?? []) as ReimbursementPayout[],
       otherIncomes: (incomeRes.data ?? []) as FundOtherIncome[],
+      settlements: (stlRes.data ?? []) as SettlementTransaction[],
+      memberOpeningsByMonth,
     };
   }
 
@@ -464,6 +523,32 @@ export class SupabaseMessRepository implements MessRepository {
     });
     if (error) throw new Error(error.message);
     return data as ReimbursementPayout;
+  }
+
+  async closeMonth(monthId: string, notes: string | null): Promise<MonthlyClosing> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_close_month', {
+      p_month_id: monthId,
+      p_notes: notes,
+    });
+    if (error) throw new Error(error.message);
+    return data as MonthlyClosing;
+  }
+
+  async recordSettlement(input: RecordSettlementInput): Promise<SettlementTransaction> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_record_settlement', {
+      p_idempotency_key: input.idempotency_key,
+      p_month_id: input.month_id,
+      p_source_month_id: input.source_month_id ?? input.month_id,
+      p_member_id: input.member_id,
+      p_direction: input.direction,
+      p_amount_paisa: input.amount_paisa,
+      p_payment_method: input.payment_method,
+      p_reference_note: input.reference_note ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as SettlementTransaction;
   }
 
   async getMemberHistory(memberId: string): Promise<MemberHistoryBundle> {

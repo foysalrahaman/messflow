@@ -14,9 +14,11 @@ import type {
   MemberLedgerEntry,
   MemberRole,
   MessSettings,
+  MonthlyClosing,
   PaymentMethod,
   PaymentSource,
   ReimbursementPayout,
+  SettlementTransaction,
 } from '@/types/domain';
 
 export interface CreateMemberInput {
@@ -59,6 +61,20 @@ export interface MonthDataBundle {
   reimbursements: ReimbursementPayout[];
   otherIncomes: FundOtherIncome[];
   fundLedgerEntries: FundLedgerEntry[];
+  settlements: SettlementTransaction[];
+  memberOpenings: Record<string, number>;
+  closingSnapshot: MonthlyClosing | null;
+}
+
+export interface RecordSettlementInput {
+  idempotency_key: string;
+  month_id: string;
+  source_month_id?: string;
+  member_id: string;
+  direction: 'member_to_fund' | 'fund_to_member';
+  amount_paisa: number;
+  payment_method: PaymentMethod;
+  reference_note?: string | null;
 }
 
 export interface AddGuestMealInput {
@@ -160,6 +176,8 @@ export interface MessRepository {
     expenses: Expense[];
     reimbursements: ReimbursementPayout[];
     otherIncomes: FundOtherIncome[];
+    settlements: SettlementTransaction[];
+    memberOpeningsByMonth: Record<string, Record<string, number>>;
   }>;
   setMealEntry(
     mealDate: string,
@@ -189,6 +207,8 @@ export interface MessRepository {
   reverseExpense(expenseId: string, reason: string, actorMemberId: string): Promise<Expense>;
   payReimbursement(input: PayReimbursementInput, actorMemberId: string): Promise<ReimbursementPayout>;
   reverseReimbursement(reimbursementId: string, reason: string, actorMemberId: string): Promise<ReimbursementPayout>;
+  closeMonth(monthId: string, notes: string | null, actorMemberId: string): Promise<MonthlyClosing>;
+  recordSettlement(input: RecordSettlementInput, actorMemberId: string): Promise<SettlementTransaction>;
   getMemberHistory(memberId: string): Promise<MemberHistoryBundle>;
   listAuditLogs(limit?: number): Promise<AuditLog[]>;
 }

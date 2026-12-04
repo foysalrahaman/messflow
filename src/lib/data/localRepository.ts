@@ -1,4 +1,5 @@
-import { getCurrentMonthId, getMonthStartEnd, parseMonthId } from '@/lib/calendar';
+import { computeMonthAccounting } from '@/lib/accounting';
+import { getCurrentMonthId, getMonthStartEnd, parseMonthId, shiftMonthId } from '@/lib/calendar';
 import type {
   AccountingMonth,
   AuditLog,
@@ -13,7 +14,9 @@ import type {
   Member,
   MemberLedgerEntry,
   MessSettings,
+  MonthlyClosing,
   ReimbursementPayout,
+  SettlementTransaction,
 } from '@/types/domain';
 import type {
   AddGuestMealInput,
@@ -28,6 +31,7 @@ import type {
   RecordDepositInput,
   RecordExpenseInput,
   RecordOtherIncomeInput,
+  RecordSettlementInput,
   UpdateGuestMealInput,
   UpdateMemberInput,
 } from './repository';
@@ -44,6 +48,9 @@ export interface LocalDbState {
   expenses: Expense[];
   reimbursements: ReimbursementPayout[];
   otherIncomes: FundOtherIncome[];
+  settlements: SettlementTransaction[];
+  memberOpeningsByMonth: Record<string, Record<string, number>>;
+  monthlyClosings: MonthlyClosing[];
   fundLedgerEntries: FundLedgerEntry[];
   memberLedgerEntries: MemberLedgerEntry[];
   auditLogs: AuditLog[];
@@ -138,6 +145,9 @@ export function createInitialLocalDb(): LocalDbState {
     expenses: [],
     reimbursements: [],
     otherIncomes: [],
+    settlements: [],
+    memberOpeningsByMonth: {},
+    monthlyClosings: [],
     fundLedgerEntries: [],
     memberLedgerEntries: [],
     auditLogs: [],
@@ -149,6 +159,9 @@ export function ensureInitialMembersSeeded(state: LocalDbState): LocalDbState {
     ...state,
     reimbursements: state.reimbursements ?? [],
     otherIncomes: state.otherIncomes ?? [],
+    settlements: state.settlements ?? [],
+    memberOpeningsByMonth: state.memberOpeningsByMonth ?? {},
+    monthlyClosings: state.monthlyClosings ?? [],
     fundLedgerEntries: state.fundLedgerEntries ?? [],
   };
   const existingNames = new Set(normalized.members.map((m) => m.display_name));
@@ -491,6 +504,15 @@ export class LocalMessRepository implements MessRepository {
           .filter((f) => f.month_id === monthId)
           .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
       ),
+      settlements: structuredClone(
+        this.state.settlements
+          .filter((s) => s.month_id === monthId)
+          .sort((a, b) => b.settled_at.localeCompare(a.settled_at)),
+      ),
+      memberOpenings: structuredClone(this.state.memberOpeningsByMonth[monthId] ?? {}),
+      closingSnapshot: structuredClone(
+        this.state.monthlyClosings.find((c) => c.month_id === monthId) ?? null,
+      ),
     };
   }
 
@@ -503,6 +525,8 @@ export class LocalMessRepository implements MessRepository {
       expenses: this.state.expenses,
       reimbursements: this.state.reimbursements,
       otherIncomes: this.state.otherIncomes,
+      settlements: this.state.settlements,
+      memberOpeningsByMonth: this.state.memberOpeningsByMonth,
     });
   }
 
@@ -1353,6 +1377,168 @@ export class LocalMessRepository implements MessRepository {
     });
     this.save(next);
     return structuredClone(updated);
+  }
+
+  async closeMonth(
+    monthId: string,
+    notes: string | null,
+    actorMemberId: string,
+  ): Promise<MonthlyClosing> {
+    const actor = this.assertAdmin(actorMemberId);
+    const existingClosing = this.state.monthlyClosings.find((c) => c.month_id === monthId);
+    if (existingClosing) return structuredClone(existingClosing);
+
+    const month = await this.ensureMonth(monthId);
+    const pendingCount = this.state.expenses.filter(
+      (e) => e.month_id === monthId && e.approval_status === 'pending' && !e.is_reversed,
+    ).length;
+    if (pendingCount > 0) {
+      throw new Error(`Resolve ${pendingCount} pending expense(s) before closing ${monthId}.`);
+    }
+
+    const report = computeMonthAccounting({
+      month,
+      members: this.state.members,
+      mealEntries: this.state.mealEntries,
+      guestMealEntries: this.state.guestMealEntries,
+      deposits: this.state.deposits,
+      expenses: this.state.expenses,
+      reimbursements: this.state.reimbursements,
+      otherIncomes: this.state.otherIncomes,
+      settlements: this.state.settlements,
+      memberOpeningCreditsPaisa: this.state.memberOpeningsByMonth[monthId],
+      defaultHouseholdRule: this.state.settings.default_household_rule,
+    });
+
+    const nextMonthId = shiftMonthId(monthId, 1);
+    await this.ensureMonth(nextMonthId);
+
+    const next = structuredClone(this.state);
+    const ts = nowIso();
+    const mIdx = next.months.findIndex((m) => m.id === monthId);
+    next.months[mIdx] = {
+      ...next.months[mIdx],
+      status: 'closed',
+      closed_at: ts,
+      closed_by: actor.id,
+    };
+
+    const closing: MonthlyClosing = {
+      month_id: monthId,
+      total_regular_units_milli: report.totalRegularMealUnitsMilli,
+      total_guest_units_milli: report.totalGuestMealUnitsMilli,
+      total_meal_units_milli: report.totalMealUnitsMilli,
+      eligible_food_expense_paisa: report.eligibleFoodExpensePaisa,
+      household_expense_paisa: report.householdExpensePaisa,
+      total_deposits_paisa: report.fundSummary.totalDepositsPaisa,
+      total_other_income_paisa: report.fundSummary.totalOtherIncomePaisa,
+      total_fund_expenses_paisa: report.fundSummary.fundPaidExpensesPaisa,
+      total_reimbursements_paid_paisa: report.fundSummary.reimbursementsPaidPaisa,
+      fund_opening_paisa: report.fundSummary.openingBalancePaisa,
+      fund_closing_paisa: report.fundSummary.currentFundBalancePaisa,
+      notes: notes?.trim() || null,
+      closed_by: actor.id,
+      closed_at: ts,
+    };
+    next.monthlyClosings.push(closing);
+
+    const nextIdx = next.months.findIndex((m) => m.id === nextMonthId);
+    if (nextIdx >= 0 && next.months[nextIdx].status === 'open') {
+      next.months[nextIdx].fund_opening_balance_paisa = closing.fund_closing_paisa;
+    }
+
+    const carriedOpenings: Record<string, number> = {};
+    for (const ms of report.memberSummaries) {
+      carriedOpenings[ms.memberId] = ms.netBalancePaisa;
+    }
+    next.memberOpeningsByMonth[nextMonthId] = carriedOpenings;
+
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'monthly_closings',
+      record_id: monthId,
+      action: 'CLOSE_MONTH',
+      actor_member_id: actor.id,
+      reason: notes?.trim() || `Closed ${monthId} and carried balances to ${nextMonthId}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(closing);
+  }
+
+  async recordSettlement(
+    input: RecordSettlementInput,
+    actorMemberId: string,
+  ): Promise<SettlementTransaction> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const existing = this.state.settlements.find(
+      (s) => s.idempotency_key === input.idempotency_key,
+    );
+    if (existing) return structuredClone(existing);
+    if (input.amount_paisa <= 0) throw new Error('Settlement amount must be positive.');
+
+    const next = structuredClone(this.state);
+    const month = next.months.find((m) => m.id === input.month_id);
+    if (!month || month.status === 'closed') {
+      throw new Error(`Target posting month ${input.month_id} must be open to record settlement cash flow.`);
+    }
+
+    const ts = nowIso();
+    const code = makeCode('STL', month.id);
+    const row: SettlementTransaction = {
+      id: makeUuid(),
+      settlement_code: code,
+      idempotency_key: input.idempotency_key,
+      month_id: month.id,
+      source_month_id: input.source_month_id ?? month.id,
+      member_id: input.member_id,
+      direction: input.direction,
+      amount_paisa: Math.trunc(input.amount_paisa),
+      payment_method: input.payment_method,
+      reference_note: input.reference_note?.trim() || null,
+      settled_at: ts,
+      recorded_by: actor.id,
+      is_reversed: false,
+      created_at: ts,
+    };
+
+    next.settlements.unshift(row);
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      entry_type: input.direction === 'member_to_fund' ? 'settlement_inflow' : 'settlement_outflow',
+      direction: input.direction === 'member_to_fund' ? 'inflow' : 'outflow',
+      amount_paisa: row.amount_paisa,
+      source_table: 'settlement_transactions',
+      source_id: row.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: row.reference_note ?? code,
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      member_id: row.member_id,
+      entry_type: input.direction === 'member_to_fund' ? 'settlement_inflow' : 'settlement_outflow',
+      signed_amount_paisa:
+        input.direction === 'member_to_fund' ? row.amount_paisa : -row.amount_paisa,
+      source_table: 'settlement_transactions',
+      source_id: row.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: row.reference_note ?? code,
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'settlement_transactions',
+      record_id: row.id,
+      action: 'RECORD_SETTLEMENT',
+      actor_member_id: actor.id,
+      reason: row.reference_note ?? `Settlement ${code}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(row);
   }
 
   async getMemberHistory(memberId: string): Promise<MemberHistoryBundle> {

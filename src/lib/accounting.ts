@@ -7,6 +7,7 @@ import type {
   MealEntry,
   Member,
   ReimbursementPayout,
+  SettlementTransaction,
 } from '@/types/domain';
 
 export interface WeightShare {
@@ -82,8 +83,12 @@ export interface FundSummary {
   totalOtherIncomePaisa: number;
   fundPaidExpensesPaisa: number;
   reimbursementsPaidPaisa: number;
+  settlementInflowPaisa: number;
+  settlementOutflowPaisa: number;
   currentFundBalancePaisa: number;
 }
+
+export type SettlementStatus = 'member_owes_fund' | 'fund_owes_member' | 'settled';
 
 export interface MemberFinancialSummary {
   memberId: string;
@@ -94,6 +99,8 @@ export interface MemberFinancialSummary {
   approvedReimbursementCreditsPaisa: number;
   reimbursementsPaidPaisa: number;
   unpaidReimbursementPaisa: number;
+  settlementInflowPaisa: number;
+  settlementOutflowPaisa: number;
   ownMealUnitsMilli: number;
   guestMealUnitsMilli: number;
   totalMealUnitsMilli: number;
@@ -104,6 +111,7 @@ export interface MemberFinancialSummary {
   otherChargesPaisa: number;
   totalLiabilityPaisa: number;
   netBalancePaisa: number;
+  settlementStatus: SettlementStatus;
 }
 
 export interface MonthAccountingReport {
@@ -119,7 +127,7 @@ export interface MonthAccountingReport {
   hasZeroMeals: boolean;
   fundSummary: FundSummary;
   memberSummaries: MemberFinancialSummary[];
-  /** True when sum(memberNetBalances) + unallocatedOtherIncome === currentFundBalance (modulo zero-meal unallocated food) */
+  /** True when member equity + fund equity reconcile to exact paisa */
   isBalanced: boolean;
   unallocatedFoodExpensePaisa: number;
   unallocatedHouseholdExpensePaisa: number;
@@ -134,6 +142,7 @@ export interface ComputeMonthAccountingInput {
   expenses: Expense[];
   reimbursements: ReimbursementPayout[];
   otherIncomes: FundOtherIncome[];
+  settlements?: SettlementTransaction[];
   /** Per-member opening credit carried into this month (or initial_opening_balance_paisa on first month) */
   memberOpeningCreditsPaisa?: Record<string, number>;
   defaultHouseholdRule?: 'equal_active' | 'meal_proportional';
@@ -149,6 +158,7 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
     expenses,
     reimbursements,
     otherIncomes,
+    settlements = [],
     memberOpeningCreditsPaisa,
     defaultHouseholdRule = 'equal_active',
   } = input;
@@ -183,7 +193,7 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
 
   const totalMealUnitsMilli = totalRegularMealUnitsMilli + totalGuestMealUnitsMilli;
 
-  // 2. Deposits, Other Income, Reimbursements, and Expenses
+  // 2. Deposits, Other Income, Reimbursements, Settlements, and Expenses
   const depositsByMember = new Map<string, number>();
   let totalDepositsPaisa = 0;
   for (const dep of deposits) {
@@ -204,6 +214,21 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
     if (rmb.month_id !== month.id || rmb.is_reversed) continue;
     reimbPaidByMember.set(rmb.member_id, (reimbPaidByMember.get(rmb.member_id) ?? 0) + rmb.amount_paisa);
     reimbursementsPaidPaisa += rmb.amount_paisa;
+  }
+
+  const stlInByMember = new Map<string, number>();
+  const stlOutByMember = new Map<string, number>();
+  let settlementInflowPaisa = 0;
+  let settlementOutflowPaisa = 0;
+  for (const stl of settlements) {
+    if (stl.month_id !== month.id || stl.is_reversed) continue;
+    if (stl.direction === 'member_to_fund') {
+      settlementInflowPaisa += stl.amount_paisa;
+      stlInByMember.set(stl.member_id, (stlInByMember.get(stl.member_id) ?? 0) + stl.amount_paisa);
+    } else {
+      settlementOutflowPaisa += stl.amount_paisa;
+      stlOutByMember.set(stl.member_id, (stlOutByMember.get(stl.member_id) ?? 0) + stl.amount_paisa);
+    }
   }
 
   const reimbCreditsByMember = new Map<string, number>();
@@ -237,9 +262,11 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
   const currentFundBalancePaisa =
     month.fund_opening_balance_paisa +
     totalDepositsPaisa +
-    totalOtherIncomePaisa -
+    totalOtherIncomePaisa +
+    settlementInflowPaisa -
     fundPaidExpensesPaisa -
-    reimbursementsPaidPaisa;
+    reimbursementsPaidPaisa -
+    settlementOutflowPaisa;
 
   // 3. Live Mill Rate & Food Liability Allocation (Hamilton by own vs guest buckets)
   const hasZeroMeals = totalMealUnitsMilli === 0;
@@ -303,12 +330,14 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
   // 5. Assemble Member Financial Summaries
   const memberSummaries: MemberFinancialSummary[] = members.map((m) => {
     const openingCreditPaisa = memberOpeningCreditsPaisa
-      ? (memberOpeningCreditsPaisa[m.id] ?? 0)
+      ? (memberOpeningCreditsPaisa[m.id] ?? m.initial_opening_balance_paisa)
       : m.initial_opening_balance_paisa;
     const depositsPaisa = depositsByMember.get(m.id) ?? 0;
     const approvedReimbursementCreditsPaisa = reimbCreditsByMember.get(m.id) ?? 0;
     const reimbPaid = reimbPaidByMember.get(m.id) ?? 0;
     const unpaidReimbursementPaisa = approvedReimbursementCreditsPaisa - reimbPaid;
+    const stlIn = stlInByMember.get(m.id) ?? 0;
+    const stlOut = stlOutByMember.get(m.id) ?? 0;
 
     const ownMealUnitsMilli = ownMealsByMember.get(m.id) ?? 0;
     const guestMealUnitsMilli = guestMealsByHost.get(m.id) ?? 0;
@@ -321,9 +350,18 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
     const netBalancePaisa =
       openingCreditPaisa +
       depositsPaisa +
-      approvedReimbursementCreditsPaisa -
+      approvedReimbursementCreditsPaisa +
+      stlIn -
       totalLiabilityPaisa -
-      reimbPaid;
+      reimbPaid -
+      stlOut;
+
+    const settlementStatus: SettlementStatus =
+      netBalancePaisa < 0
+        ? 'member_owes_fund'
+        : netBalancePaisa > 0
+          ? 'fund_owes_member'
+          : 'settled';
 
     return {
       memberId: m.id,
@@ -334,6 +372,8 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
       approvedReimbursementCreditsPaisa,
       reimbursementsPaidPaisa: reimbPaid,
       unpaidReimbursementPaisa,
+      settlementInflowPaisa: stlIn,
+      settlementOutflowPaisa: stlOut,
       ownMealUnitsMilli,
       guestMealUnitsMilli,
       totalMealUnitsMilli: ownMealUnitsMilli + guestMealUnitsMilli,
@@ -344,6 +384,7 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
       otherChargesPaisa: 0,
       totalLiabilityPaisa,
       netBalancePaisa,
+      settlementStatus,
     };
   });
 
@@ -352,7 +393,11 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
   const sumOpenings = memberSummaries.reduce((acc, s) => acc + s.openingCreditPaisa, 0);
   const openingEquityGap = month.fund_opening_balance_paisa - sumOpenings;
   const expectedFundBalance =
-    sumNet + openingEquityGap + totalOtherIncomePaisa - unallocatedFoodExpensePaisa - unallocatedHouseholdExpensePaisa;
+    sumNet +
+    openingEquityGap +
+    totalOtherIncomePaisa -
+    unallocatedFoodExpensePaisa -
+    unallocatedHouseholdExpensePaisa;
 
   return {
     monthId: month.id,
@@ -370,6 +415,8 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
       totalOtherIncomePaisa,
       fundPaidExpensesPaisa,
       reimbursementsPaidPaisa,
+      settlementInflowPaisa,
+      settlementOutflowPaisa,
       currentFundBalancePaisa,
     },
     memberSummaries,

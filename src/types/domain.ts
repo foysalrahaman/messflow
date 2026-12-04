@@ -189,6 +189,47 @@ export interface FundLedgerEntry {
   note: string | null;
 }
 
+export interface SettlementTransaction {
+  id: string;
+  settlement_code: string;
+  idempotency_key: string;
+  month_id: string;
+  source_month_id?: string | null;
+  member_id: string;
+  direction: 'member_to_fund' | 'fund_to_member';
+  amount_paisa: number;
+  payment_method: PaymentMethod;
+  reference_note: string | null;
+  settled_at: string;
+  recorded_by: string;
+  is_reversed: boolean;
+  created_at: string;
+}
+
+export interface MonthlyClosing {
+  month_id: string;
+  total_regular_units_milli: number;
+  total_guest_units_milli: number;
+  total_meal_units_milli: number;
+  eligible_food_expense_paisa: number;
+  household_expense_paisa: number;
+  total_deposits_paisa: number;
+  total_other_income_paisa: number;
+  total_fund_expenses_paisa: number;
+  total_reimbursements_paid_paisa: number;
+  fund_opening_paisa: number;
+  fund_closing_paisa: number;
+  notes: string | null;
+  closed_by: string;
+  closed_at: string;
+}
+
+export interface PeriodMemberOpening {
+  month_id: string;
+  member_id: string;
+  opening_credit_paisa: number;
+}
+
 export interface AuditLog {
   id: string;
   table_name: string;

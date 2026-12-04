@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { LoginPage } from '@/components/auth/LoginPage';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { computeMonthAccounting } from '@/lib/accounting';
 import { getCurrentMonthId } from '@/lib/calendar';
 import type { MessRepository } from '@/lib/data/repository';
 import { MembersPage } from '@/pages/MembersPage';
@@ -15,12 +16,12 @@ import { GuestsPage } from '@/pages/GuestsPage';
 import { ExpensesPage } from '@/pages/ExpensesPage';
 import { DepositsPage } from '@/pages/DepositsPage';
 import { CentralFundPage } from '@/pages/CentralFundPage';
-import { DemoDashboardPage } from '@/pages/demo/DemoDashboardPage';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { SettlementsPage } from '@/pages/SettlementsPage';
 import {
   DemoHistoryPage,
   DemoReportsPage,
   DemoSettingsPage,
-  DemoSettlementPage,
 } from '@/pages/demo/DemoClosingAndReportsPages';
 
 function AuthenticatedRoutes() {
@@ -32,6 +33,31 @@ function AuthenticatedRoutes() {
     queryFn: () => repository.listMembers(),
     enabled: Boolean(currentMember),
   });
+
+  const activeMonthQuery = useQuery({
+    queryKey: ['month-data', activeMonthId],
+    queryFn: () => repository.getMonthData(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
+  const members = membersQuery.data ?? [];
+
+  const liveMillRatePaisa = useMemo(() => {
+    const d = activeMonthQuery.data;
+    if (!d) return 0;
+    return computeMonthAccounting({
+      month: d.month,
+      members,
+      mealEntries: d.mealEntries,
+      guestMealEntries: d.guestMealEntries,
+      deposits: d.deposits,
+      expenses: d.expenses,
+      reimbursements: d.reimbursements,
+      otherIncomes: d.otherIncomes,
+      settlements: d.settlements,
+      memberOpeningCreditsPaisa: d.memberOpenings,
+    }).liveMillRatePaisa;
+  }, [activeMonthQuery.data, members]);
 
   if (isLoading) {
     return (
@@ -45,13 +71,12 @@ function AuthenticatedRoutes() {
     return <LoginPage />;
   }
 
-  const members = membersQuery.data ?? [];
-
   return (
     <AppShell
       activeMonthId={activeMonthId}
       onChangeMonth={setActiveMonthId}
       members={members}
+      liveMillRatePaisa={liveMillRatePaisa}
       isDemoPreview={isDemoMode}
     >
       <Routes>
@@ -60,7 +85,7 @@ function AuthenticatedRoutes() {
           path="/dashboard"
           element={
             <ProtectedRoute>
-              <DemoDashboardPage />
+              <DashboardPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
@@ -108,7 +133,7 @@ function AuthenticatedRoutes() {
           path="/settlements"
           element={
             <ProtectedRoute>
-              <DemoSettlementPage />
+              <SettlementsPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
