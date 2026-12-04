@@ -238,37 +238,41 @@ export function ReportsPage({
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Reports & Google Sheets Sync"
-        subtitle={`${activeMonthId} · ${calendarDays.length} calendar days · PostgreSQL remains primary source of truth`}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => window.print()}>
-              <Printer className="h-4 w-4" />
-              Print
-            </Button>
-            <Button variant="secondary" onClick={handleExportCsv} disabled={!data}>
-              <Download className="h-4 w-4" />
-              Export CSV
-            </Button>
-          </div>
-        }
-      />
+      <div className="print:hidden">
+        <PageHeader
+          title="Reports & Google Sheets Sync"
+          subtitle={`${activeMonthId} · ${calendarDays.length} calendar days · PostgreSQL remains primary source of truth`}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => window.print()}>
+                <Printer className="h-4 w-4" />
+                Print / Save PDF
+              </Button>
+              <Button variant="secondary" onClick={handleExportCsv} disabled={!data}>
+                <Download className="h-4 w-4" />
+                Export CSV
+              </Button>
+            </div>
+          }
+        />
+      </div>
 
-      <Tabs
-        value={reportTab}
-        onChange={setReportTab}
-        items={[
-          { id: 'monthly', label: 'Monthly' },
-          { id: 'daily', label: 'Daily' },
-          { id: 'member', label: 'Member-Wise' },
-          { id: 'guest', label: 'Guests' },
-          { id: 'deposit', label: 'Deposits' },
-          { id: 'expense', label: 'Expenses' },
-          { id: 'fund', label: 'Fund' },
-          { id: 'settlement', label: 'Settlement' },
-        ]}
-      />
+      <div className="print:hidden">
+        <Tabs
+          value={reportTab}
+          onChange={setReportTab}
+          items={[
+            { id: 'monthly', label: 'Monthly' },
+            { id: 'daily', label: 'Daily' },
+            { id: 'member', label: 'Member-Wise' },
+            { id: 'guest', label: 'Guests' },
+            { id: 'deposit', label: 'Deposits' },
+            { id: 'expense', label: 'Expenses' },
+            { id: 'fund', label: 'Fund' },
+            { id: 'settlement', label: 'Settlement' },
+          ]}
+        />
+      </div>
 
       {monthQuery.isLoading || !report || !data ? (
         <Card className="p-5">
@@ -277,23 +281,51 @@ export function ReportsPage({
       ) : (
         <>
           {reportTab === 'monthly' && (
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Live Mill Rate" value={formatBdt(report.liveMillRatePaisa)} highlighted />
-              <StatCard
-                label="Total Meal Units"
-                value={formatMealUnits(report.totalMealUnitsMilli)}
-                hint={`Regular ${formatMealUnits(report.totalRegularMealUnitsMilli)} + Guest ${formatMealUnits(report.totalGuestMealUnitsMilli)}`}
-              />
-              <StatCard
-                label="Total Expenses"
-                value={formatBdt(report.totalExpensesPaisa)}
-                hint={`Food ${formatBdt(report.eligibleFoodExpensePaisa)} · Household ${formatBdt(report.householdExpensePaisa)}`}
-              />
-              <StatCard
-                label="Fund Balance"
-                value={formatBdt(report.fundSummary.currentFundBalancePaisa)}
-                hint={`Deposits ${formatBdt(report.fundSummary.totalDepositsPaisa)}`}
-              />
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 print:gap-2">
+                <StatCard label="Live Mill Rate" value={formatBdt(report.liveMillRatePaisa)} highlighted />
+                <StatCard
+                  label="Total Meal Units"
+                  value={formatMealUnits(report.totalMealUnitsMilli)}
+                  hint={`Regular ${formatMealUnits(report.totalRegularMealUnitsMilli)} + Guest ${formatMealUnits(report.totalGuestMealUnitsMilli)}`}
+                />
+                <StatCard
+                  label="Total Expenses"
+                  value={formatBdt(report.totalExpensesPaisa)}
+                  hint={`Food ${formatBdt(report.eligibleFoodExpensePaisa)} · Household ${formatBdt(report.householdExpensePaisa)}`}
+                />
+                <StatCard
+                  label="Fund Balance"
+                  value={formatBdt(report.fundSummary.currentFundBalancePaisa)}
+                  hint={`Deposits ${formatBdt(report.fundSummary.totalDepositsPaisa)}`}
+                />
+              </div>
+
+              <Card className="p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-900">
+                  Member Financial Summary ({activeMonthId})
+                </h2>
+                <ResponsiveTable
+                  rows={report.memberSummaries}
+                  keyExtractor={(m) => m.memberId}
+                  columns={[
+                    { key: 'name', header: 'Member', render: (m) => <span className="font-medium">{m.displayName}</span> },
+                    { key: 'dep', header: 'Deposits', align: 'right', render: (m) => <span className="font-mono-num">{formatBdt(m.depositsPaisa)}</span> },
+                    { key: 'meals', header: 'Total Units', align: 'right', render: (m) => <span className="font-mono-num">{formatMealUnits(m.totalMealUnitsMilli)}</span> },
+                    { key: 'cost', header: 'Liability', align: 'right', render: (m) => <span className="font-mono-num">{formatBdt(m.totalLiabilityPaisa)}</span> },
+                    { key: 'net', header: 'Net Balance', align: 'right', render: (m) => <CurrencyText paisa={m.netBalancePaisa} colorSemantic /> },
+                    {
+                      key: 'st',
+                      header: 'Status',
+                      render: (m) => (
+                        <Badge tone={m.netBalancePaisa < 0 ? 'rose' : m.netBalancePaisa > 0 ? 'emerald' : 'slate'}>
+                          {m.netBalancePaisa < 0 ? 'Member Owes' : m.netBalancePaisa > 0 ? 'Fund Owes' : 'Settled'}
+                        </Badge>
+                      ),
+                    },
+                  ]}
+                />
+              </Card>
             </div>
           )}
 
@@ -468,6 +500,7 @@ export function ReportsPage({
           )}
 
           {/* Google Sheets Export & Status Panel */}
+          <div className="print:hidden">
           <RoleGuard allowed={['admin', 'manager']}>
             <Card className="space-y-4 p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -549,6 +582,7 @@ export function ReportsPage({
               )}
             </Card>
           </RoleGuard>
+          </div>
         </>
       )}
     </div>

@@ -32,8 +32,8 @@ export function ResponsiveTable<T>({
 
   return (
     <div>
-      {/* Desktop / Tablet Table */}
-      <div className="hidden md:block">
+      {/* Desktop / Tablet / Print Table */}
+      <div className="hidden md:block print:block">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -68,7 +68,7 @@ export function ResponsiveTable<T>({
       </div>
 
       {/* Mobile Card Stack (Zero horizontal overflow) */}
-      <div className="space-y-2.5 md:hidden">
+      <div className="space-y-2.5 md:hidden print:hidden">
         {rows.map((row) =>
           mobileCardRender ? (
             <div key={keyExtractor(row)}>{mobileCardRender(row)}</div>

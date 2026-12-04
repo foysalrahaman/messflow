@@ -68,12 +68,12 @@ export function AppShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 lg:flex">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 lg:flex print:block print:bg-white">
       {/* Desktop Collapsible Sidebar */}
       <aside
         aria-label="Desktop sidebar"
         className={cn(
-          'hidden lg:flex lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:transition-[width] lg:duration-200',
+          'hidden lg:flex lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:transition-[width] lg:duration-200 print:hidden',
           sidebarCollapsed ? 'lg:w-18' : 'lg:w-60',
         )}
       >
@@ -182,7 +182,7 @@ export function AppShell({
 
       {/* Mobile Slide-Out Drawer */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden print:hidden">
           <div
             className="fixed inset-0 bg-slate-900/45"
             onClick={() => setMobileNavOpen(false)}
@@ -229,7 +229,7 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Structured Top Navigation */}
-        <header className="sticky top-0 z-30 flex min-h-15 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-xs lg:px-6">
+        <header className="sticky top-0 z-30 flex min-h-15 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-xs lg:px-6 print:hidden">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -278,12 +278,30 @@ export function AppShell({
         </header>
 
         {isDemoPreview && (
-          <div className="border-b border-amber-200 bg-amber-50/80 px-4 py-1.5 text-center text-[11px] font-medium text-amber-900">
+          <div className="border-b border-amber-200 bg-amber-50/80 px-4 py-1.5 text-center text-[11px] font-medium text-amber-900 print:hidden">
             UI/UX Design Preview — Using realistic sample data for Sabbir, Niyam, Mariful & Arafat. No live database records are connected or modified.
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8">
+        {/* Print-Only Statement Header */}
+        <div className="hidden border-b border-slate-300 pb-3 mb-4 items-center justify-between print:flex">
+          <div>
+            <p className="text-base font-bold tracking-tight text-slate-900">
+              MESSFLOW — Accounting Statement
+            </p>
+            <p className="text-xs text-slate-600">
+              Period: {formatMonthLabel(activeMonthId)} ({activeMonthId})
+            </p>
+          </div>
+          <div className="text-right text-xs text-slate-600">
+            <p className="font-mono-num font-semibold text-slate-900">
+              Mill Rate · {formatBdt(liveMillRatePaisa)}
+            </p>
+            <p>Generated: {new Date().toISOString().slice(0, 10)}</p>
+          </div>
+        </div>
+
+        <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8 print:max-w-none print:p-0 print:pb-0">
           {children}
         </main>
       </div>
@@ -291,7 +309,7 @@ export function AppShell({
       {/* Mobile Bottom One-Handed Quick Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white lg:hidden print:hidden"
       >
         {[
           { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
