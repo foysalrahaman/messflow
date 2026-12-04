@@ -1,6 +1,7 @@
 import type {
   AccountingMonth,
   AuditLog,
+  BillPayment,
   DeleteMemberResult,
   Deposit,
   Expense,
@@ -264,4 +265,16 @@ export interface MessRepository {
   }): Promise<MemberJoinRequest>;
   approveJoinRequest(requestId: string, targetMemberId?: string | null): Promise<Member>;
   rejectJoinRequest(requestId: string): Promise<void>;
+  listBillPayments(monthId: string): Promise<BillPayment[]>;
+  toggleBillPayment(
+    input: {
+      bill_id: string;
+      month_id: string;
+      member_id: string;
+      amount_paisa: number;
+      paid: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<void>;
+  markBillThankYouSeen(paymentId: string): Promise<void>;
 }

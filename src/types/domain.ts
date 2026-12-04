@@ -303,3 +303,14 @@ export interface MemberJoinRequest {
   reviewed_at: string | null;
   created_at: string;
 }
+
+export interface BillPayment {
+  id: string;
+  bill_id: string;
+  month_id: string;
+  member_id: string;
+  amount_paisa: number;
+  paid_at: string;
+  marked_by: string | null;
+  thanked_seen_at: string | null;
+}

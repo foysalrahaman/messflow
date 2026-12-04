@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   CalendarDays,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   History,
@@ -15,10 +16,12 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
+  PartyPopper,
   Receipt,
   Scale,
   Send,
   Settings,
+  Sparkles,
   UserPlus,
   Users,
   Wallet,
@@ -135,6 +138,23 @@ export function AppShell({
     () => (joinRequestsQuery.data ?? []).filter((r) => r.status === 'pending'),
     [joinRequestsQuery.data],
   );
+
+  const billPaymentsQuery = useQuery({
+    queryKey: ['bill-payments', activeMonthId],
+    queryFn: () => repository.listBillPayments(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
+  const unseenThankYouPayment = useMemo(() => {
+    if (!currentMember) return null;
+    const payments = billPaymentsQuery.data ?? [];
+    return payments.find((p) => p.member_id === currentMember.id && !p.thanked_seen_at) ?? null;
+  }, [billPaymentsQuery.data, currentMember]);
+
+  const unseenThankYouBill = useMemo(() => {
+    if (!unseenThankYouPayment) return null;
+    return (billsQuery.data ?? []).find((b) => b.id === unseenThankYouPayment.bill_id) ?? null;
+  }, [billsQuery.data, unseenThankYouPayment]);
 
   const unreadNoticesCount = useMemo(() => {
     if (!currentMember) return 0;
@@ -666,6 +686,61 @@ export function AppShell({
           <span>More</span>
         </button>
       </nav>
+
+      {/* Member Bill Paid Thank-You Celebration Animation */}
+      {unseenThankYouPayment && unseenThankYouBill && currentMember && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bill payment thank you"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs print:hidden"
+        >
+          <div className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-2xl">
+            <div className="pointer-events-none absolute -top-6 -left-6 h-24 w-24 animate-ping rounded-full bg-emerald-200/40" />
+            <div className="pointer-events-none absolute -right-6 -bottom-6 h-24 w-24 animate-pulse rounded-full bg-violet-200/40" />
+
+            <div className="relative mx-auto flex h-16 w-16 animate-bounce items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg">
+              <PartyPopper className="h-8 w-8" />
+            </div>
+
+            <div className="mt-4 flex items-center justify-center gap-1.5 text-emerald-700">
+              <Sparkles className="h-4 w-4 animate-pulse" />
+              <span className="text-xs font-bold uppercase tracking-wider">Payment Received</span>
+              <Sparkles className="h-4 w-4 animate-pulse" />
+            </div>
+
+            <h2 className="mt-2 text-lg font-extrabold text-slate-900">
+              ধন্যবাদ, {currentMember.display_name}! 🎉
+            </h2>
+
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              আপনার{' '}
+              <strong className="text-slate-900">{unseenThankYouBill.title}</strong>{' '}
+              (<span className="font-mono-num font-bold text-emerald-700">{formatBdt(unseenThankYouPayment.amount_paisa)}</span>)
+              দেওয়ার জন্য অসংখ্য ধন্যবাদ!
+            </p>
+
+            <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Paid · {unseenThankYouPayment.month_id}
+            </div>
+
+            <div className="mt-5">
+              <Button
+                className="w-full"
+                onClick={async () => {
+                  await repository.markBillThankYouSeen(unseenThankYouPayment.id);
+                  await queryClient.invalidateQueries({
+                    queryKey: ['bill-payments', activeMonthId],
+                  });
+                }}
+              >
+                ধন্যবাদ · Got it
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

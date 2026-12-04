@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Download, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Activity, Check, Download, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   AlertBanner,
@@ -15,6 +15,16 @@ import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { normalizeAppError } from '@/lib/errors';
 import { checkSupabaseConnectivity, type ConnectivityReport } from '@/lib/health';
 
+const BILL_PRESETS = [
+  'Home Rent',
+  'Electricity Bill',
+  'WiFi Bill',
+  'Panir Bill',
+  'Gas Bill',
+  'Bua / Maid',
+  'Others',
+] as const;
+
 export function SettingsPage() {
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
@@ -23,6 +33,7 @@ export function SettingsPage() {
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
   const [billDueDay, setBillDueDay] = useState('5');
+  const currentMonthId = new Date().toISOString().slice(0, 7);
   const [messName, setMessName] = useState('MESSFLOW');
   const [bWeight, setBWeight] = useState('1.0');
   const [lWeight, setLWeight] = useState('1.0');
@@ -53,6 +64,21 @@ export function SettingsPage() {
     queryFn: () => repository.listRecurringBills(),
     enabled: Boolean(currentMember),
   });
+
+  const membersQuery = useQuery({
+    queryKey: ['members'],
+    queryFn: () => repository.listMembers(),
+    enabled: Boolean(currentMember),
+  });
+
+  const billPaymentsQuery = useQuery({
+    queryKey: ['bill-payments', currentMonthId],
+    queryFn: () => repository.listBillPayments(currentMonthId),
+    enabled: Boolean(currentMember),
+  });
+
+  const activeMembers = (membersQuery.data ?? []).filter((m) => m.is_active);
+  const billPayments = billPaymentsQuery.data ?? [];
 
   useEffect(() => {
     const s = settingsQuery.data;
@@ -239,6 +265,42 @@ export function SettingsPage() {
             </p>
           </div>
 
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Quick Select Bill Type
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {BILL_PRESETS.map((preset) => {
+                const isSelected =
+                  preset === 'Others'
+                    ? billTitle.trim().length > 0 &&
+                      !BILL_PRESETS.slice(0, -1).includes(billTitle.trim() as (typeof BILL_PRESETS)[number])
+                    : billTitle === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      if (preset === 'Others') {
+                        setBillTitle('');
+                        document.getElementById('bill-title')?.focus();
+                      } else {
+                        setBillTitle(preset);
+                      }
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'bg-violet-600 text-white shadow-xs'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:border-violet-300 hover:bg-violet-50'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <form
             className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:grid-cols-4"
             onSubmit={async (e) => {
@@ -332,6 +394,94 @@ export function SettingsPage() {
               },
             ]}
           />
+
+          {(billsQuery.data ?? []).length > 0 && activeMembers.length > 0 && (
+            <div className="space-y-3 border-t border-slate-200 pt-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Monthly Bill Collection ({currentMonthId})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Tick each member who has paid their share. They will automatically receive a thank-you animation in their account.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {(billsQuery.data ?? []).map((bill) => {
+                  const perMemberPaisa = Math.round(bill.amount_paisa / activeMembers.length);
+                  const paidCount = activeMembers.filter((m) =>
+                    billPayments.some((p) => p.bill_id === bill.id && p.member_id === m.id),
+                  ).length;
+
+                  return (
+                    <div
+                      key={bill.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5"
+                    >
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-sm font-bold text-slate-900">{bill.title}</span>
+                          <span className="ml-2 text-xs text-slate-500">
+                            Total ৳{(bill.amount_paisa / 100).toFixed(2)} · ৳{(perMemberPaisa / 100).toFixed(2)} / member
+                          </span>
+                        </div>
+                        <Badge tone={paidCount === activeMembers.length ? 'emerald' : 'indigo'}>
+                          Collected {paidCount}/{activeMembers.length}
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {activeMembers.map((member) => {
+                          const isPaid = billPayments.some(
+                            (p) => p.bill_id === bill.id && p.member_id === member.id,
+                          );
+                          return (
+                            <button
+                              key={member.id}
+                              type="button"
+                              onClick={async () => {
+                                if (!currentMember) return;
+                                await repository.toggleBillPayment(
+                                  {
+                                    bill_id: bill.id,
+                                    month_id: currentMonthId,
+                                    member_id: member.id,
+                                    amount_paisa: perMemberPaisa,
+                                    paid: !isPaid,
+                                  },
+                                  currentMember.id,
+                                );
+                                await queryClient.invalidateQueries({
+                                  queryKey: ['bill-payments', currentMonthId],
+                                });
+                              }}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                                isPaid
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-violet-300 hover:bg-violet-50'
+                              }`}
+                            >
+                              <span
+                                className={`flex h-4 w-4 items-center justify-center rounded border ${
+                                  isPaid
+                                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                                    : 'border-slate-300 bg-white'
+                                }`}
+                              >
+                                {isPaid && <Check className="h-3 w-3" />}
+                              </span>
+                              {member.display_name}
+                              {isPaid && <span className="text-[10px] text-emerald-700">Paid</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </Card>
       )}
 

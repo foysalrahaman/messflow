@@ -3,6 +3,7 @@ import { getCurrentMonthId, getMonthStartEnd, parseMonthId, shiftMonthId } from 
 import type {
   AccountingMonth,
   AuditLog,
+  BillPayment,
   DeleteMemberResult,
   Deposit,
   Expense,
@@ -67,6 +68,7 @@ export interface LocalDbState {
   recurringBills?: RecurringBill[];
   notices?: MessNotice[];
   joinRequests?: MemberJoinRequest[];
+  billPayments?: BillPayment[];
 }
 
 function nowIso(): string {
@@ -2048,6 +2050,73 @@ export class LocalMessRepository implements MessRepository {
       reviewed_at: nowIso(),
     };
     next.joinRequests = list;
+    this.save(next);
+  }
+
+  async listBillPayments(monthId: string): Promise<BillPayment[]> {
+    return structuredClone((this.state.billPayments ?? []).filter((p) => p.month_id === monthId));
+  }
+
+  async toggleBillPayment(
+    input: {
+      bill_id: string;
+      month_id: string;
+      member_id: string;
+      amount_paisa: number;
+      paid: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<void> {
+    const actor = this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    const list = [...(next.billPayments ?? [])];
+    const idx = list.findIndex(
+      (p) =>
+        p.bill_id === input.bill_id &&
+        p.month_id === input.month_id &&
+        p.member_id === input.member_id,
+    );
+    if (!input.paid) {
+      if (idx !== -1) {
+        list.splice(idx, 1);
+      }
+      next.billPayments = list;
+      this.save(next);
+      return;
+    }
+
+    const ts = nowIso();
+    if (idx === -1) {
+      list.push({
+        id: makeUuid(),
+        bill_id: input.bill_id,
+        month_id: input.month_id,
+        member_id: input.member_id,
+        amount_paisa: input.amount_paisa,
+        paid_at: ts,
+        marked_by: actor.id,
+        thanked_seen_at: null,
+      });
+    } else {
+      list[idx] = {
+        ...list[idx],
+        amount_paisa: input.amount_paisa,
+        paid_at: ts,
+        marked_by: actor.id,
+        thanked_seen_at: null,
+      };
+    }
+    next.billPayments = list;
+    this.save(next);
+  }
+
+  async markBillThankYouSeen(paymentId: string): Promise<void> {
+    const next = structuredClone(this.state);
+    const list = [...(next.billPayments ?? [])];
+    const idx = list.findIndex((p) => p.id === paymentId);
+    if (idx === -1) return;
+    list[idx] = { ...list[idx], thanked_seen_at: nowIso() };
+    next.billPayments = list;
     this.save(next);
   }
 }

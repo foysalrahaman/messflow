@@ -3,6 +3,7 @@ import { getSupabaseClient } from '@/lib/supabase';
 import type {
   AccountingMonth,
   AuditLog,
+  BillPayment,
   DeleteMemberResult,
   Deposit,
   Expense,
@@ -856,6 +857,62 @@ export class SupabaseMessRepository implements MessRepository {
     const { error } = await supabase.rpc('rpc_reject_join_request', {
       p_request_id: requestId,
     });
+    if (error) throw new Error(error.message);
+  }
+
+  async listBillPayments(monthId: string): Promise<BillPayment[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('bill_payments')
+      .select('*')
+      .eq('month_id', monthId);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as BillPayment[];
+  }
+
+  async toggleBillPayment(
+    input: {
+      bill_id: string;
+      month_id: string;
+      member_id: string;
+      amount_paisa: number;
+      paid: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<void> {
+    const supabase = getSupabaseClient();
+    if (!input.paid) {
+      const { error } = await supabase
+        .from('bill_payments')
+        .delete()
+        .eq('bill_id', input.bill_id)
+        .eq('month_id', input.month_id)
+        .eq('member_id', input.member_id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const { error } = await supabase.from('bill_payments').upsert(
+      {
+        bill_id: input.bill_id,
+        month_id: input.month_id,
+        member_id: input.member_id,
+        amount_paisa: input.amount_paisa,
+        paid_at: new Date().toISOString(),
+        marked_by: actorMemberId,
+        thanked_seen_at: null,
+      },
+      { onConflict: 'bill_id,month_id,member_id' },
+    );
+    if (error) throw new Error(error.message);
+  }
+
+  async markBillThankYouSeen(paymentId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from('bill_payments')
+      .update({ thanked_seen_at: new Date().toISOString() })
+      .eq('id', paymentId);
     if (error) throw new Error(error.message);
   }
 }
