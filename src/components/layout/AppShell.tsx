@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { formatMonthLabel, shiftMonthId } from '@/lib/calendar';
+import { formatMonthLabel, getCurrentMonthId, shiftMonthId } from '@/lib/calendar';
 import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
 import { Badge, Button, Modal, cn } from '@/components/ui/Primitives';
@@ -308,8 +308,13 @@ export function AppShell({
               <button
                 type="button"
                 aria-label="Next month"
-                onClick={() => onChangeMonth(shiftMonthId(activeMonthId, 1))}
-                className="flex min-h-8 min-w-8 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900"
+                disabled={activeMonthId >= getCurrentMonthId()}
+                onClick={() => {
+                  if (activeMonthId < getCurrentMonthId()) {
+                    onChangeMonth(shiftMonthId(activeMonthId, 1));
+                  }
+                }}
+                className="flex min-h-8 min-w-8 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>

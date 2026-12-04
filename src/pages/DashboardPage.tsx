@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -16,17 +16,20 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   AlertBanner,
   Badge,
+  Button,
   Card,
   CurrencyText,
   EmptyState,
+  FieldLabel,
+  Modal,
   SkeletonRow,
   StatCard,
 } from '@/components/ui/Primitives';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { computeMonthAccounting, type MemberFinancialSummary } from '@/lib/accounting';
 import { formatMonthLabel, getMonthDates, shiftMonthId } from '@/lib/calendar';
-import { formatBdt, formatMealUnits } from '@/lib/money';
-import type { Member } from '@/types/domain';
+import { formatBdt, formatMealUnits, parseBdtToPaisa } from '@/lib/money';
+import type { Member, PaymentMethod } from '@/types/domain';
 
 const AVATAR_TONES = [
   'bg-violet-100 text-violet-700',
@@ -59,6 +62,49 @@ export function DashboardPage({
   const queryClient = useQueryClient();
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
+  const [depositModalOpen, setDepositModalOpen] = useState(false);
+  const [depMemberId, setDepMemberId] = useState('');
+  const [depAmount, setDepAmount] = useState('');
+  const [depDate, setDepDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [depMethod, setDepMethod] = useState<PaymentMethod>('cash');
+  const [depRef, setDepRef] = useState('');
+  const [depNote, setDepNote] = useState('');
+  const [depError, setDepError] = useState<string | null>(null);
+  const [monthWelcomeOpen, setMonthWelcomeOpen] = useState(false);
+  const [welcomeTargetInput, setWelcomeTargetInput] = useState('');
+  const prevMonthRef = useRef(activeMonthId);
+
+  const depositMutation = useMutation({
+    mutationFn: async () => {
+      if (!currentMember) throw new Error('Not signed in');
+      const memberId = depMemberId || members[0]?.id;
+      if (!memberId) throw new Error('Select a member');
+      const paisa = parseBdtToPaisa(depAmount);
+      if (paisa <= 0) throw new Error('Enter a positive amount');
+      return repository.recordDeposit(
+        {
+          idempotency_key: crypto.randomUUID(),
+          member_id: memberId,
+          amount_paisa: paisa,
+          deposit_at: `${depDate}T12:00:00.000Z`,
+          payment_method: depMethod,
+          reference_code: depRef.trim() || null,
+          reference_note: depNote.trim() || null,
+        },
+        currentMember.id,
+      );
+    },
+    onSuccess: async () => {
+      setDepError(null);
+      setDepAmount('');
+      setDepRef('');
+      setDepNote('');
+      setDepositModalOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+    },
+    onError: (err) => setDepError(err instanceof Error ? err.message : 'Failed to record deposit'),
+  });
 
   const monthQuery = useQuery({
     queryKey: ['month-data', activeMonthId],
@@ -84,6 +130,14 @@ export function DashboardPage({
   const data = monthQuery.data;
   const householdRule = settingsQuery.data?.default_household_rule ?? 'equal_active';
   const targetRatePaisa = settingsQuery.data?.target_meal_rate_paisa ?? null;
+
+  useEffect(() => {
+    if (prevMonthRef.current !== activeMonthId) {
+      prevMonthRef.current = activeMonthId;
+      setWelcomeTargetInput(targetRatePaisa ? (targetRatePaisa / 100).toFixed(0) : '');
+      setMonthWelcomeOpen(true);
+    }
+  }, [activeMonthId, targetRatePaisa]);
 
   const targetMutation = useMutation({
     mutationFn: async (nextTargetPaisa: number | null) => {
@@ -339,13 +393,18 @@ export function DashboardPage({
 
         <div className="flex flex-wrap items-center gap-2">
           {currentMember?.role === 'admin' && (
-            <Link
-              to="/deposits"
+            <button
+              type="button"
+              onClick={() => {
+                setDepMemberId(members[0]?.id ?? '');
+                setDepError(null);
+                setDepositModalOpen(true);
+              }}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-2xs transition-colors hover:bg-emerald-100"
             >
               <Wallet className="h-3.5 w-3.5" />
               Add Deposit
-            </Link>
+            </button>
           )}
           <Link
             to="/expenses"
@@ -856,6 +915,181 @@ export function DashboardPage({
           </div>
         </>
       )}
+
+      {/* Quick Record Deposit Modal (Admin Only) */}
+      <Modal
+        open={depositModalOpen}
+        onClose={() => setDepositModalOpen(false)}
+        title="Record Deposit"
+        description="Adds cash to Central Mess Fund and credits the member's balance."
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            depositMutation.mutate();
+          }}
+        >
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <FieldLabel htmlFor="dash-dep-member" label="Member" required>
+              <select
+                id="dash-dep-member"
+                value={depMemberId || members[0]?.id || ''}
+                onChange={(e) => setDepMemberId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.display_name}
+                  </option>
+                ))}
+              </select>
+            </FieldLabel>
+            <FieldLabel htmlFor="dash-dep-amt" label="Amount (BDT)" required>
+              <input
+                id="dash-dep-amt"
+                value={depAmount}
+                onChange={(e) => setDepAmount(e.target.value)}
+                placeholder="1000.00"
+                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <FieldLabel htmlFor="dash-dep-date" label="Date" required>
+              <input
+                id="dash-dep-date"
+                type="date"
+                value={depDate}
+                onChange={(e) => setDepDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="dash-dep-method" label="Payment Method" required>
+              <select
+                id="dash-dep-method"
+                value={depMethod}
+                onChange={(e) => setDepMethod(e.target.value as PaymentMethod)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="cash">Cash</option>
+                <option value="bkash">bKash</option>
+                <option value="nagad">Nagad</option>
+                <option value="bank">Bank</option>
+                <option value="other">Other</option>
+              </select>
+            </FieldLabel>
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <FieldLabel htmlFor="dash-dep-ref" label="Reference Code">
+              <input
+                id="dash-dep-ref"
+                value={depRef}
+                onChange={(e) => setDepRef(e.target.value)}
+                placeholder="Optional slip/TrxID"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="dash-dep-note" label="Note">
+              <input
+                id="dash-dep-note"
+                value={depNote}
+                onChange={(e) => setDepNote(e.target.value)}
+                placeholder="Optional note"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+          </div>
+          {depError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {depError}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+            <Button type="button" variant="secondary" onClick={() => setDepositModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={depositMutation.isPending}>
+              Post Deposit
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Month Switch Summary & Target Goal Popup */}
+      <Modal
+        open={monthWelcomeOpen}
+        onClose={() => setMonthWelcomeOpen(false)}
+        title={`${formatMonthLabel(activeMonthId)} Overview`}
+        description={`Previous month (${formatMonthLabel(priorMonthId)}) summary & target meal rate.`}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+            <div>
+              <p className="text-slate-500">Previous Mill Rate</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-slate-900">
+                {priorTrend ? formatBdt(priorTrend.millRatePaisa) : '৳0.00'}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">Previous Total Spend</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-slate-900">
+                {priorTrend ? formatBdt(priorTrend.totalExpensesPaisa) : '৳0.00'}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">Opening Fund Balance</p>
+              <p className="font-mono-num mt-0.5 text-sm font-semibold text-emerald-700">
+                {report ? formatBdt(report.fundSummary.openingBalancePaisa) : '৳0.00'}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">Current Target Rate</p>
+              <p className="font-mono-num mt-0.5 text-sm font-semibold text-violet-700">
+                {targetRatePaisa ? formatBdt(targetRatePaisa) : 'Not set'}
+              </p>
+            </div>
+          </div>
+
+          {currentMember?.role === 'admin' && (
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsed = Number.parseFloat(welcomeTargetInput);
+                targetMutation.mutate(
+                  Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : null,
+                );
+                setMonthWelcomeOpen(false);
+              }}
+            >
+              <FieldLabel htmlFor="welcome-target" label="Set This Month's Target Meal Rate (BDT)">
+                <div className="flex gap-2">
+                  <input
+                    id="welcome-target"
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={welcomeTargetInput}
+                    onChange={(e) => setWelcomeTargetInput(e.target.value)}
+                    placeholder="e.g., 30"
+                    className="font-mono-num flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                  <Button type="submit" size="sm" loading={targetMutation.isPending}>
+                    Save Target
+                  </Button>
+                </div>
+              </FieldLabel>
+            </form>
+          )}
+
+          <div className="flex justify-end border-t border-slate-200 pt-3">
+            <Button type="button" variant="secondary" onClick={() => setMonthWelcomeOpen(false)}>
+              Continue
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
