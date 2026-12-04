@@ -27,8 +27,34 @@ import {
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getMonthDates } from '@/lib/calendar';
 import { normalizeAppError } from '@/lib/errors';
+import { loadGuestProfiles } from '@/lib/guestProfiles';
 import { formatBdt, formatMealUnits } from '@/lib/money';
 import type { MealEntry, MealSlot, Member } from '@/types/domain';
+
+interface ExtraPreset {
+  id: string;
+  label: string;
+  title: string;
+  amt: string;
+}
+
+const DEFAULT_EXTRA_PRESETS: ExtraPreset[] = [
+  { id: 'dim', label: '🥚 Extra Dim', title: 'Extra Dim', amt: '10' },
+  { id: 'tel', label: '🛢️ Extra Tel/Piyaj', title: 'Extra Tel / Piyaj', amt: '15' },
+  { id: 'vat', label: '🍚 Extra Vat', title: 'Extra Vat', amt: '15' },
+  { id: 'tea', label: '☕ Tea / Snacks', title: 'Tea / Snacks', amt: '10' },
+];
+
+const EXTRA_PRESETS_KEY = 'messflow_extra_presets_v1';
+
+function loadExtraPresets(): ExtraPreset[] {
+  try {
+    const raw = window.localStorage.getItem(EXTRA_PRESETS_KEY);
+    return raw ? (JSON.parse(raw) as ExtraPreset[]) : DEFAULT_EXTRA_PRESETS;
+  } catch {
+    return DEFAULT_EXTRA_PRESETS;
+  }
+}
 
 type MealTab = 'daily' | 'grid' | 'summary';
 
@@ -52,6 +78,14 @@ export function MealsPage({
   const [extraMemberId, setExtraMemberId] = useState<string>('');
   const [extraTitle, setExtraTitle] = useState<string>('');
   const [extraAmount, setExtraAmount] = useState<string>('');
+  const [extraPresets, setExtraPresets] = useState<ExtraPreset[]>(() => loadExtraPresets());
+  const [editingPresets, setEditingPresets] = useState(false);
+  const [newPresetTitle, setNewPresetTitle] = useState('');
+  const [newPresetAmt, setNewPresetAmt] = useState('');
+  const activeGuestProfiles = useMemo(
+    () => loadGuestProfiles().filter((g) => g.active),
+    [],
+  );
 
   const safeDate = calendarDays.some((d) => d.date === selectedDate)
     ? selectedDate
@@ -629,6 +663,146 @@ export function MealsPage({
             </div>
           )}
 
+          {/* Temporary Guests (added from Guest Meals section) */}
+          {activeGuestProfiles.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#17213A]">
+                  Temporary Guests ({activeGuestProfiles.length})
+                </h2>
+                <span className="text-xs text-[#71819F]">
+                  Charged to host member · Remove from Guest Meals when they leave
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                {activeGuestProfiles.map((gp) => {
+                  const hostName =
+                    members.find((m) => m.id === gp.host_member_id)?.display_name ?? 'Host';
+                  const editable = canEditMemberMeals(gp.host_member_id);
+                  const guestSlots = selectedDayGuests.filter(
+                    (g) =>
+                      g.host_member_id === gp.host_member_id &&
+                      g.guest_name.toLowerCase() === gp.guest_name.toLowerCase(),
+                  );
+                  const dayMilli = guestSlots.reduce((s, g) => s + g.units_milli, 0);
+
+                  return (
+                    <Card key={gp.id} className="border-[#DFCFFF] bg-[#F3EAFF]/35 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base font-semibold text-[#17213A]">
+                              {gp.guest_name}
+                            </h3>
+                            <Badge tone="indigo">Guest of {hostName}</Badge>
+                          </div>
+                          <p className="text-xs text-[#71819F]">
+                            Date units:{' '}
+                            <span className="font-mono-num font-semibold text-[#17213A]">
+                              {formatMealUnits(dayMilli)}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-3 gap-2">
+                        {(['breakfast', 'lunch', 'dinner'] as const).map((slot) => {
+                          const existing = guestSlots.find((g) => g.meal_slot === slot);
+                          const isActive = Boolean(existing);
+                          const isHalf = isActive && existing?.units_milli === 500;
+                          const isFull = isActive && !isHalf;
+                          const setGuestSlot = async (nextActive: boolean, unitsMilli = 1000) => {
+                            if (!currentMember) return;
+                            if (!nextActive && existing) {
+                              await repository.voidGuestMeal(existing.id, 'Meal off', currentMember.id);
+                            } else if (nextActive && existing) {
+                              await repository.updateGuestMeal(
+                                {
+                                  id: existing.id,
+                                  host_member_id: gp.host_member_id,
+                                  guest_name: gp.guest_name,
+                                  meal_date: safeDate,
+                                  meal_slot: slot,
+                                  units_milli: unitsMilli,
+                                  notes: existing.notes,
+                                  reason: unitsMilli === 500 ? 'Half Meal' : 'Full Meal',
+                                },
+                                currentMember.id,
+                              );
+                            } else if (nextActive) {
+                              await repository.addGuestMeal(
+                                {
+                                  host_member_id: gp.host_member_id,
+                                  guest_name: gp.guest_name,
+                                  meal_date: safeDate,
+                                  meal_slot: slot,
+                                  units_milli: unitsMilli,
+                                },
+                                currentMember.id,
+                              );
+                            }
+                            await queryClient.invalidateQueries({
+                              queryKey: ['month-data', activeMonthId],
+                            });
+                          };
+
+                          return (
+                            <div key={slot} className="space-y-1">
+                              <button
+                                type="button"
+                                disabled={!editable || isSaving}
+                                onClick={() => void setGuestSlot(!isActive, 1000)}
+                                className={cn(
+                                  'flex min-h-12 w-full flex-col items-center justify-center rounded-xl border text-xs font-semibold capitalize transition-colors disabled:opacity-50',
+                                  isActive
+                                    ? 'border-[#762BFF] bg-[#EDE2FF] text-[#17213A]'
+                                    : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300',
+                                )}
+                              >
+                                <span>{slot}</span>
+                                <span className="mt-0.5 text-[10px]">
+                                  {isActive ? (isHalf ? 'HALF (0.5)' : 'FULL (1.0)') : 'OFF'}
+                                </span>
+                              </button>
+                              <div className="grid grid-cols-2 gap-1">
+                                <button
+                                  type="button"
+                                  disabled={!editable || isSaving}
+                                  onClick={() => void setGuestSlot(true, 1000)}
+                                  className={cn(
+                                    'rounded-md py-0.5 text-[10px] font-bold transition-colors',
+                                    isFull
+                                      ? 'bg-[#762BFF] text-white'
+                                      : 'border border-slate-200 bg-white text-slate-500',
+                                  )}
+                                >
+                                  Full 1.0
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!editable || isSaving}
+                                  onClick={() => void setGuestSlot(true, 500)}
+                                  className={cn(
+                                    'rounded-md py-0.5 text-[10px] font-bold transition-colors',
+                                    isHalf
+                                      ? 'bg-[#762BFF] text-white'
+                                      : 'border border-slate-200 bg-white text-slate-500',
+                                  )}
+                                >
+                                  Half 0.5
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Extra Item Charges (Egg / Oil / Onion / etc.) */}
           <Card className="space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -640,22 +814,116 @@ export function MealsPage({
                   Personal extra items taken from the mess kitchen charge directly to that member and reduce the shared food cost.
                 </p>
               </div>
-              <Badge tone="indigo">
-                {(extraChargesQuery.data ?? []).length} entries
-              </Badge>
+              <div className="flex items-center gap-2">
+                {(currentMember?.role === 'admin' || currentMember?.role === 'manager') &&
+                  !isClosed && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setEditingPresets((v) => !v)}
+                    >
+                      {editingPresets ? 'Done Editing Prices' : 'Edit Preset Prices'}
+                    </Button>
+                  )}
+                <Badge tone="indigo">
+                  {(extraChargesQuery.data ?? []).length} entries
+                </Badge>
+              </div>
             </div>
+
+            {editingPresets && (
+              <div className="space-y-2.5 rounded-xl border border-[#DFCFFF] bg-[#F3EAFF]/45 p-3.5 text-xs">
+                <p className="font-bold text-[#17213A]">Customize Quick Preset Prices</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {extraPresets.map((p) => (
+                    <div key={p.id} className="flex items-center gap-1.5 rounded-lg bg-white p-2 ring-1 ring-[#E5EAF3]">
+                      <input
+                        value={p.title}
+                        onChange={(e) => {
+                          const next = extraPresets.map((item) =>
+                            item.id === p.id
+                              ? { ...item, title: e.target.value, label: e.target.value }
+                              : item,
+                          );
+                          setExtraPresets(next);
+                          window.localStorage.setItem(EXTRA_PRESETS_KEY, JSON.stringify(next));
+                        }}
+                        className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1 text-xs"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        value={p.amt}
+                        onChange={(e) => {
+                          const next = extraPresets.map((item) =>
+                            item.id === p.id ? { ...item, amt: e.target.value } : item,
+                          );
+                          setExtraPresets(next);
+                          window.localStorage.setItem(EXTRA_PRESETS_KEY, JSON.stringify(next));
+                        }}
+                        className="font-mono-num w-16 rounded border border-slate-200 px-2 py-1 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = extraPresets.filter((item) => item.id !== p.id);
+                          setExtraPresets(next);
+                          window.localStorage.setItem(EXTRA_PRESETS_KEY, JSON.stringify(next));
+                        }}
+                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <input
+                    value={newPresetTitle}
+                    onChange={(e) => setNewPresetTitle(e.target.value)}
+                    placeholder="New item name (e.g. Milk)"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    value={newPresetAmt}
+                    onChange={(e) => setNewPresetAmt(e.target.value)}
+                    placeholder="Price (BDT)"
+                    className="font-mono-num w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                  />
+                  <Button
+                    size="sm"
+                    type="button"
+                    onClick={() => {
+                      if (!newPresetTitle.trim() || !newPresetAmt.trim()) return;
+                      const next = [
+                        ...extraPresets,
+                        {
+                          id: `${Date.now()}`,
+                          label: newPresetTitle.trim(),
+                          title: newPresetTitle.trim(),
+                          amt: newPresetAmt.trim(),
+                        },
+                      ];
+                      setExtraPresets(next);
+                      window.localStorage.setItem(EXTRA_PRESETS_KEY, JSON.stringify(next));
+                      setNewPresetTitle('');
+                      setNewPresetAmt('');
+                    }}
+                  >
+                    + Add Preset
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {(currentMember?.role === 'admin' || currentMember?.role === 'manager') && !isClosed && (
               <div className="space-y-3 rounded-xl border border-[#E5EAF3] bg-[#F3F5FB]/60 p-3.5">
                 <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { label: '🥚 Extra Dim', title: 'Extra Dim', amt: '10' },
-                    { label: '🛢️ Extra Tel/Piyaj', title: 'Extra Tel / Piyaj', amt: '15' },
-                    { label: '🍚 Extra Vat', title: 'Extra Vat', amt: '15' },
-                    { label: '☕ Tea / Snacks', title: 'Tea / Snacks', amt: '10' },
-                  ].map((p) => (
+                  {extraPresets.map((p) => (
                     <button
-                      key={p.title}
+                      key={p.id}
                       type="button"
                       onClick={() => {
                         setExtraTitle(p.title);

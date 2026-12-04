@@ -3,7 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Pencil, Plus, UserPlus } from 'lucide-react';
+import { Ban, LogOut, Pencil, Plus, UserPlus } from 'lucide-react';
+import {
+  addGuestProfile,
+  loadGuestProfiles,
+  markGuestProfileLeft,
+  type ActiveGuestProfile,
+} from '@/lib/guestProfiles';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   AlertBanner,
@@ -46,12 +52,14 @@ function GuestMealModal({
   editingEntry,
   activeMonthId,
   members,
+  onSaved,
   onClose,
 }: {
   open: boolean;
   editingEntry: GuestMealEntry | null;
   activeMonthId: string;
   members: Member[];
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const { repository, currentMember } = useAuth();
@@ -69,8 +77,6 @@ function GuestMealModal({
 
   const {
     register,
-    watch,
-    setValue,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<GuestFormValues>({
@@ -98,8 +104,6 @@ function GuestMealModal({
         },
   });
 
-  const selectedSlots = watch('slots');
-
   const onSubmit = async (values: GuestFormValues) => {
     if (!currentMember) return;
     setSubmitError(null);
@@ -125,18 +129,14 @@ function GuestMealModal({
           currentMember.id,
         );
       } else {
-        if (values.end_date < values.start_date) {
-          setSubmitError('End date must be on or after start date.');
-          return;
-        }
-        await repository.addGuestStay(
+        addGuestProfile(values.guest_name, values.host_member_id);
+        await repository.addGuestMeal(
           {
             host_member_id: values.host_member_id,
             guest_name: values.guest_name,
-            start_date: values.start_date,
-            end_date: values.end_date,
-            meal_slots: values.slots,
-            units_milli: unitsMilli,
+            meal_date: defaultDate,
+            meal_slot: 'lunch',
+            units_milli: 1000,
             notes: values.notes || null,
           },
           currentMember.id,
@@ -144,6 +144,7 @@ function GuestMealModal({
       }
 
       await queryClient.invalidateQueries({ queryKey: ['month-data'] });
+      onSaved?.();
       onClose();
     } catch (err) {
       setSubmitError(normalizeAppError(err).message);
@@ -183,96 +184,33 @@ function GuestMealModal({
           </FieldLabel>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FieldLabel
-            htmlFor="guest-start-date"
-            label={editingEntry ? 'Meal Date' : 'From Date'}
-            required
-            error={errors.start_date?.message}
-          >
-            <input
-              id="guest-start-date"
-              type="date"
-              {...register('start_date')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </FieldLabel>
-
-          {!editingEntry ? (
-            <FieldLabel htmlFor="guest-end-date" label="To Date (Multi-Day)" required error={errors.end_date?.message}>
-              <input
-                id="guest-end-date"
-                type="date"
-                {...register('end_date')}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </FieldLabel>
-          ) : (
-            <FieldLabel htmlFor="guest-units" label="Meal Units" required error={errors.units?.message}>
-              <input
-                id="guest-units"
-                {...register('units')}
-                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </FieldLabel>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-slate-700">Meal Portion (Full / Half)</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            {(
-              [
-                { value: '1', label: 'Full Meal', desc: '1.0 unit per meal' },
-                { value: '0.5', label: 'Half Meal', desc: '0.5 unit per meal' },
-              ] as const
-            ).map((opt) => {
-              const active = watch('units') === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setValue('units', opt.value)}
-                  className={`rounded-xl border px-3 py-2 text-left transition-all ${
-                    active
-                      ? 'border-[#762BFF] bg-[#EDE2FF]/70 text-[#17213A] ring-1 ring-[#762BFF]'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <p className="text-xs font-bold">{opt.label}</p>
-                  <p className="text-[11px] text-slate-500">{opt.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-          {!editingEntry && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] font-medium text-slate-500">Duration:</span>
-              <button
-                type="button"
-                onClick={() => setValue('slots', ['lunch'])}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  selectedSlots.length === 1
-                    ? 'bg-[#762BFF] text-white'
-                    : 'border border-slate-200 bg-white text-slate-600'
-                }`}
+        {editingEntry && (
+          <>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FieldLabel
+                htmlFor="guest-start-date"
+                label="Meal Date"
+                required
+                error={errors.start_date?.message}
               >
-                Single Meal (1 বেলা)
-              </button>
-              <button
-                type="button"
-                onClick={() => setValue('slots', ['breakfast', 'lunch', 'dinner'])}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  selectedSlots.length === 3
-                    ? 'bg-[#762BFF] text-white'
-                    : 'border border-slate-200 bg-white text-slate-600'
-                }`}
-              >
-                All Day (সারা দিন)
-              </button>
+                <input
+                  id="guest-start-date"
+                  type="date"
+                  {...register('start_date')}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </FieldLabel>
+
+              <FieldLabel htmlFor="guest-units" label="Meal Units" required error={errors.units?.message}>
+                <input
+                  id="guest-units"
+                  {...register('units')}
+                  className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </FieldLabel>
             </div>
-          )}
-        </div>
+          </>
+        )}
 
         <FieldLabel htmlFor="guest-notes" label="Notes" error={errors.notes?.message}>
           <input
@@ -329,6 +267,9 @@ export function GuestsPage({
   const [editingEntry, setEditingEntry] = useState<GuestMealEntry | null>(null);
   const [voidTarget, setVoidTarget] = useState<GuestMealEntry | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [guestProfiles, setGuestProfiles] = useState<ActiveGuestProfile[]>(() => loadGuestProfiles());
+
+  const activeTemporaryGuests = guestProfiles.filter((g) => g.active);
 
   const monthQuery = useQuery({
     queryKey: ['month-data', activeMonthId],
@@ -420,6 +361,46 @@ export function GuestsPage({
           hint="Preserved for audit trail"
         />
       </div>
+
+      {activeTemporaryGuests.length > 0 && (
+        <Card className="border-[#DFCFFF] bg-[#F3EAFF]/45 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#17213A]">
+                Currently Staying Guests ({activeTemporaryGuests.length})
+              </h2>
+              <p className="text-xs text-[#71819F]">
+                These guests appear in Daily Meals as temporary members. Click &ldquo;Guest Left&rdquo; when they leave.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {activeTemporaryGuests.map((g) => (
+              <div
+                key={g.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#E5EAF3] bg-white px-3.5 py-2.5 shadow-2xs"
+              >
+                <div>
+                  <p className="text-xs font-bold text-[#17213A]">{g.guest_name}</p>
+                  <p className="text-[11px] text-[#71819F]">
+                    Guest of <strong className="text-[#762BFF]">{memberNameMap.get(g.host_member_id) ?? 'Member'}</strong>
+                  </p>
+                </div>
+                {canAdd && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setGuestProfiles(markGuestProfileLeft(g.id))}
+                  >
+                    <LogOut className="h-3.5 w-3.5 text-rose-500" />
+                    Guest Left
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card className="space-y-4 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -556,6 +537,7 @@ export function GuestsPage({
         editingEntry={editingEntry}
         activeMonthId={activeMonthId}
         members={members}
+        onSaved={() => setGuestProfiles(loadGuestProfiles())}
         onClose={() => {
           setModalOpen(false);
           setEditingEntry(null);
