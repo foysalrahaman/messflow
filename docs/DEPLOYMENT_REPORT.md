@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-05  
 **GitHub Repository URL:** https://github.com/foysalrahaman/messflow  
-**Live Application URL:** **Pending — Awaiting Cloud Credentials & Authorization (Not Yet Deployed)**
+**Live Application URL:** https://messflow-alpha.vercel.app/ (Deployed on Vercel Production & connected to Supabase project `olrramqbhidndwdujpbw`)
 
 ---
 
