@@ -208,7 +208,7 @@ export function CurrencyText({
         ? 'text-rose-700'
         : 'text-slate-600';
 
-  return <span className={cn('font-mono-num font-semibold', toneClass, className)}>{formatBdt(paisa)}</span>;
+  return <span className={cn('font-mono-num shrink-0 whitespace-nowrap font-semibold', toneClass, className)}>{formatBdt(paisa)}</span>;
 }
 
 export function Tabs<T extends string>({

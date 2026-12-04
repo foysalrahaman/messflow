@@ -20,13 +20,16 @@
 }
 
 .bg-bar-stripes {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.16),
-    rgba(255, 255, 255, 0.16) 5px,
-    transparent 5px,
-    transparent 10px
-  );
+  background-color: #7c3aed;
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.16) 5px,
+      transparent 5px,
+      transparent 10px
+    ),
+    linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%);
 }
 
 @media print {
