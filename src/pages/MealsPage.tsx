@@ -6,6 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Plus,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -25,7 +27,7 @@ import {
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getMonthDates } from '@/lib/calendar';
 import { normalizeAppError } from '@/lib/errors';
-import { formatMealUnits } from '@/lib/money';
+import { formatBdt, formatMealUnits } from '@/lib/money';
 import type { MealEntry, MealSlot, Member } from '@/types/domain';
 
 type MealTab = 'daily' | 'grid' | 'summary';
@@ -47,6 +49,9 @@ export function MealsPage({
   );
   const [tab, setTab] = useState<MealTab>('daily');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [extraMemberId, setExtraMemberId] = useState<string>('');
+  const [extraTitle, setExtraTitle] = useState<string>('');
+  const [extraAmount, setExtraAmount] = useState<string>('');
 
   const safeDate = calendarDays.some((d) => d.date === selectedDate)
     ? selectedDate
@@ -66,12 +71,19 @@ export function MealsPage({
     enabled: Boolean(currentMember),
   });
 
+  const extraChargesQuery = useQuery({
+    queryKey: ['extra-charges', activeMonthId],
+    queryFn: () => repository.listExtraCharges(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
   const mealMutation = useMutation({
     mutationFn: async (vars: {
       mealDate: string;
       memberId: string;
       slot: MealSlot;
       isActive: boolean;
+      unitsMilliOverride?: number;
     }) => {
       if (!currentMember) throw new Error('Not signed in');
       return repository.setMealEntry(
@@ -80,6 +92,7 @@ export function MealsPage({
         vars.slot,
         vars.isActive,
         currentMember.id,
+        vars.unitsMilliOverride,
       );
     },
     onSuccess: async () => {
@@ -435,32 +448,85 @@ export function MealsPage({
                           { slot: 'lunch', label: 'Lunch', active: lActive },
                           { slot: 'dinner', label: 'Dinner', active: dActive },
                         ] as const
-                      ).map((item) => (
-                        <button
-                          key={item.slot}
-                          type="button"
-                          disabled={!editable || isSaving}
-                          aria-pressed={item.active}
-                          aria-label={`${member.display_name} ${item.label}`}
-                          onClick={() =>
-                            mealMutation.mutate({
-                              mealDate: safeDate,
-                              memberId: member.id,
-                              slot: item.slot,
-                              isActive: !item.active,
-                            })
-                          }
-                          className={cn(
-                            'flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                            item.active
-                              ? 'border-teal-600 bg-teal-50 text-teal-800'
-                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
-                          )}
-                        >
-                          <span>{item.label}</span>
-                          <span className="mt-0.5 text-[10px]">{item.active ? 'ON' : 'OFF'}</span>
-                        </button>
-                      ))}
+                      ).map((item) => {
+                        const slotEntry = entryMap.get(`${member.id}:${safeDate}:${item.slot}`);
+                        const isHalf = item.active && slotEntry?.units_milli === 500;
+                        const isFull = item.active && !isHalf;
+                        return (
+                          <div key={item.slot} className="space-y-1">
+                            <button
+                              type="button"
+                              disabled={!editable || isSaving}
+                              aria-pressed={item.active}
+                              aria-label={`${member.display_name} ${item.label}`}
+                              onClick={() =>
+                                mealMutation.mutate({
+                                  mealDate: safeDate,
+                                  memberId: member.id,
+                                  slot: item.slot,
+                                  isActive: !item.active,
+                                  unitsMilliOverride: !item.active ? 1000 : undefined,
+                                })
+                              }
+                              className={cn(
+                                'flex min-h-12 w-full flex-col items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                item.active
+                                  ? 'border-teal-600 bg-teal-50 text-teal-800'
+                                  : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
+                              )}
+                            >
+                              <span>{item.label}</span>
+                              <span className="mt-0.5 text-[10px]">
+                                {item.active ? (isHalf ? 'HALF (0.5)' : 'FULL (1.0)') : 'OFF'}
+                              </span>
+                            </button>
+                            <div className="grid grid-cols-2 gap-1">
+                              <button
+                                type="button"
+                                disabled={!editable || isSaving}
+                                onClick={() =>
+                                  mealMutation.mutate({
+                                    mealDate: safeDate,
+                                    memberId: member.id,
+                                    slot: item.slot,
+                                    isActive: true,
+                                    unitsMilliOverride: 1000,
+                                  })
+                                }
+                                className={cn(
+                                  'rounded-md py-0.5 text-[10px] font-bold transition-colors disabled:opacity-40',
+                                  isFull
+                                    ? 'bg-[#762BFF] text-white'
+                                    : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
+                                )}
+                              >
+                                Full 1.0
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!editable || isSaving}
+                                onClick={() =>
+                                  mealMutation.mutate({
+                                    mealDate: safeDate,
+                                    memberId: member.id,
+                                    slot: item.slot,
+                                    isActive: true,
+                                    unitsMilliOverride: 500,
+                                  })
+                                }
+                                className={cn(
+                                  'rounded-md py-0.5 text-[10px] font-bold transition-colors disabled:opacity-40',
+                                  isHalf
+                                    ? 'bg-[#762BFF] text-white'
+                                    : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
+                                )}
+                              >
+                                Half 0.5
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {(() => {
@@ -562,6 +628,156 @@ export function MealsPage({
               })}
             </div>
           )}
+
+          {/* Extra Item Charges (Egg / Oil / Onion / etc.) */}
+          <Card className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#17213A]">
+                  Extra Item Charges (ডিম / তেল / পিঁয়াজ / আলাদা খাবার)
+                </h2>
+                <p className="text-xs text-[#71819F]">
+                  Personal extra items taken from the mess kitchen charge directly to that member and reduce the shared food cost.
+                </p>
+              </div>
+              <Badge tone="indigo">
+                {(extraChargesQuery.data ?? []).length} entries
+              </Badge>
+            </div>
+
+            {(currentMember?.role === 'admin' || currentMember?.role === 'manager') && !isClosed && (
+              <div className="space-y-3 rounded-xl border border-[#E5EAF3] bg-[#F3F5FB]/60 p-3.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: '🥚 Extra Dim', title: 'Extra Dim', amt: '10' },
+                    { label: '🛢️ Extra Tel/Piyaj', title: 'Extra Tel / Piyaj', amt: '15' },
+                    { label: '🍚 Extra Vat', title: 'Extra Vat', amt: '15' },
+                    { label: '☕ Tea / Snacks', title: 'Tea / Snacks', amt: '10' },
+                  ].map((p) => (
+                    <button
+                      key={p.title}
+                      type="button"
+                      onClick={() => {
+                        setExtraTitle(p.title);
+                        setExtraAmount(p.amt);
+                      }}
+                      className={cn(
+                        'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                        extraTitle === p.title
+                          ? 'bg-[#762BFF] text-white'
+                          : 'border border-[#E5EAF3] bg-white text-[#17213A] hover:border-[#762BFF]/40 hover:bg-[#EDE2FF]',
+                      )}
+                    >
+                      {p.label} (৳{p.amt})
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  className="grid grid-cols-1 gap-2.5 sm:grid-cols-4"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!currentMember) return;
+                    const memberId = extraMemberId || displayMembers[0]?.id;
+                    const paisa = Math.round(Number.parseFloat(extraAmount) * 100);
+                    if (!memberId || !extraTitle.trim() || !Number.isFinite(paisa) || paisa <= 0) {
+                      return;
+                    }
+                    await repository.addExtraCharge(
+                      {
+                        member_id: memberId,
+                        charge_date: safeDate,
+                        title: extraTitle.trim(),
+                        amount_paisa: paisa,
+                      },
+                      currentMember.id,
+                    );
+                    setExtraTitle('');
+                    setExtraAmount('');
+                    await Promise.all([
+                      queryClient.invalidateQueries({ queryKey: ['extra-charges', activeMonthId] }),
+                      queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] }),
+                    ]);
+                  }}
+                >
+                  <select
+                    aria-label="Extra charge member"
+                    value={extraMemberId || displayMembers[0]?.id || ''}
+                    onChange={(e) => setExtraMemberId(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
+                  >
+                    {displayMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={extraTitle}
+                    onChange={(e) => setExtraTitle(e.target.value)}
+                    placeholder="Item (e.g., Extra Dim)"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.5"
+                    value={extraAmount}
+                    onChange={(e) => setExtraAmount(e.target.value)}
+                    placeholder="Amount (BDT)"
+                    className="font-mono-num rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <Button type="submit" size="sm">
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Extra Charge
+                  </Button>
+                </form>
+              </div>
+            )}
+
+            {(extraChargesQuery.data ?? []).length > 0 && (
+              <div className="space-y-1.5">
+                {(extraChargesQuery.data ?? []).map((ch) => {
+                  const mName = members.find((m) => m.id === ch.member_id)?.display_name ?? 'Member';
+                  return (
+                    <div
+                      key={ch.id}
+                      className="flex items-center justify-between rounded-xl border border-[#E5EAF3] bg-white px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-[#17213A]">{mName}</span>
+                        <span className="mx-1.5 text-slate-300">·</span>
+                        <span className="font-medium text-slate-700">{ch.title}</span>
+                        <span className="ml-2 text-[11px] text-slate-400">{ch.charge_date}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-num font-bold text-[#762BFF]">
+                          {formatBdt(ch.amount_paisa)}
+                        </span>
+                        {(currentMember?.role === 'admin' || currentMember?.role === 'manager') &&
+                          !isClosed && (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${ch.title}`}
+                              onClick={async () => {
+                                if (!currentMember) return;
+                                await repository.deleteExtraCharge(ch.id, currentMember.id);
+                                await queryClient.invalidateQueries({
+                                  queryKey: ['extra-charges', activeMonthId],
+                                });
+                              }}
+                              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
         </div>
       ) : tab === 'grid' ? (
         <Card className="overflow-hidden">

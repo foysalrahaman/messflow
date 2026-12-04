@@ -216,6 +216,11 @@ export function SettlementsPage({
   });
 
   const data = monthQuery.data;
+  const extraChargesQuery = useQuery({
+    queryKey: ['extra-charges', activeMonthId],
+    queryFn: () => repository.listExtraCharges(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
   const isClosed = data?.month.status === 'closed';
   const nextMonthId = shiftMonthId(activeMonthId, 1);
 
@@ -231,10 +236,11 @@ export function SettlementsPage({
       reimbursements: data.reimbursements,
       otherIncomes: data.otherIncomes,
       settlements: data.settlements,
+      extraCharges: extraChargesQuery.data ?? [],
       memberOpeningCreditsPaisa: data.memberOpenings,
       defaultHouseholdRule: settingsQuery.data?.default_household_rule ?? 'equal_active',
     });
-  }, [data, members, settingsQuery.data?.default_household_rule]);
+  }, [data, members, settingsQuery.data?.default_household_rule, extraChargesQuery.data]);
 
   const pendingExpensesCount =
     data?.expenses.filter((e) => e.approval_status === 'pending' && !e.is_reversed).length ?? 0;

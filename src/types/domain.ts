@@ -314,3 +314,14 @@ export interface BillPayment {
   marked_by: string | null;
   thanked_seen_at: string | null;
 }
+
+export interface ExtraMemberCharge {
+  id: string;
+  month_id: string;
+  member_id: string;
+  charge_date: string;
+  title: string;
+  amount_paisa: number;
+  created_by: string | null;
+  created_at: string;
+}

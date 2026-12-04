@@ -7,6 +7,7 @@ import type {
   DeleteMemberResult,
   Deposit,
   Expense,
+  ExtraMemberCharge,
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
@@ -69,6 +70,7 @@ export interface LocalDbState {
   notices?: MessNotice[];
   joinRequests?: MemberJoinRequest[];
   billPayments?: BillPayment[];
+  extraCharges?: ExtraMemberCharge[];
 }
 
 function nowIso(): string {
@@ -609,6 +611,7 @@ export class LocalMessRepository implements MessRepository {
     mealSlot: MealSlot,
     isActive: boolean,
     actorMemberId: string,
+    unitsMilliOverride?: number,
   ): Promise<MealEntry> {
     const actor = this.getActor(actorMemberId);
     if (actor.role === 'viewer') throw new Error('Viewers cannot modify meals.');
@@ -621,12 +624,13 @@ export class LocalMessRepository implements MessRepository {
 
     const next = structuredClone(this.state);
     const month = this.resolveOpenMonthForDate(next, mealDate);
-    const units =
+    const defaultUnits =
       mealSlot === 'breakfast'
         ? next.settings.breakfast_units_milli
         : mealSlot === 'lunch'
           ? next.settings.lunch_units_milli
           : next.settings.dinner_units_milli;
+    const units = unitsMilliOverride && unitsMilliOverride > 0 ? unitsMilliOverride : defaultUnits;
 
     const ts = nowIso();
     const idx = next.mealEntries.findIndex(
@@ -2117,6 +2121,42 @@ export class LocalMessRepository implements MessRepository {
     if (idx === -1) return;
     list[idx] = { ...list[idx], thanked_seen_at: nowIso() };
     next.billPayments = list;
+    this.save(next);
+  }
+
+  async listExtraCharges(monthId: string): Promise<ExtraMemberCharge[]> {
+    return structuredClone((this.state.extraCharges ?? []).filter((c) => c.month_id === monthId));
+  }
+
+  async addExtraCharge(
+    input: { member_id: string; charge_date: string; title: string; amount_paisa: number },
+    actorMemberId: string,
+  ): Promise<ExtraMemberCharge> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (!input.title.trim() || input.amount_paisa <= 0) {
+      throw new Error('Item name and positive amount are required.');
+    }
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, input.charge_date);
+    const charge: ExtraMemberCharge = {
+      id: makeUuid(),
+      month_id: month.id,
+      member_id: input.member_id,
+      charge_date: input.charge_date,
+      title: input.title.trim(),
+      amount_paisa: input.amount_paisa,
+      created_by: actor.id,
+      created_at: nowIso(),
+    };
+    next.extraCharges = [charge, ...(next.extraCharges ?? [])];
+    this.save(next);
+    return structuredClone(charge);
+  }
+
+  async deleteExtraCharge(chargeId: string, actorMemberId: string): Promise<void> {
+    this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    next.extraCharges = (next.extraCharges ?? []).filter((c) => c.id !== chargeId);
     this.save(next);
   }
 }

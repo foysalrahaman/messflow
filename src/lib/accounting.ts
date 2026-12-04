@@ -2,6 +2,7 @@ import type {
   AccountingMonth,
   Deposit,
   Expense,
+  ExtraMemberCharge,
   FundOtherIncome,
   GuestMealEntry,
   MealEntry,
@@ -143,6 +144,7 @@ export interface ComputeMonthAccountingInput {
   reimbursements: ReimbursementPayout[];
   otherIncomes: FundOtherIncome[];
   settlements?: SettlementTransaction[];
+  extraCharges?: ExtraMemberCharge[];
   /** Per-member opening credit carried into this month (or initial_opening_balance_paisa on first month) */
   memberOpeningCreditsPaisa?: Record<string, number>;
   defaultHouseholdRule?: 'equal_active' | 'meal_proportional';
@@ -159,6 +161,7 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
     reimbursements,
     otherIncomes,
     settlements = [],
+    extraCharges = [],
     memberOpeningCreditsPaisa,
     defaultHouseholdRule = 'equal_active',
   } = input;
@@ -258,7 +261,20 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
     }
   }
 
-  const totalExpensesPaisa = eligibleFoodExpensePaisa + householdExpensePaisa;
+  let totalExtraChargesPaisa = 0;
+  const extraChargesByMember = new Map<string, number>();
+  for (const ch of extraCharges) {
+    if (ch.month_id !== month.id) continue;
+    totalExtraChargesPaisa += ch.amount_paisa;
+    extraChargesByMember.set(
+      ch.member_id,
+      (extraChargesByMember.get(ch.member_id) ?? 0) + ch.amount_paisa,
+    );
+  }
+  const extraOffsetPaisa = Math.min(eligibleFoodExpensePaisa, totalExtraChargesPaisa);
+  eligibleFoodExpensePaisa -= extraOffsetPaisa;
+
+  const totalExpensesPaisa = eligibleFoodExpensePaisa + extraOffsetPaisa + householdExpensePaisa;
   const currentFundBalancePaisa =
     month.fund_opening_balance_paisa +
     totalDepositsPaisa +
@@ -345,7 +361,8 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
     const guestFoodLiabilityPaisa = allocatedFood.get(`${m.id}:guest`) ?? 0;
     const foodLiabilityPaisa = ownFoodLiabilityPaisa + guestFoodLiabilityPaisa;
     const householdLiabilityPaisa = householdByMember.get(m.id) ?? 0;
-    const totalLiabilityPaisa = foodLiabilityPaisa + householdLiabilityPaisa;
+    const otherChargesPaisa = extraChargesByMember.get(m.id) ?? 0;
+    const totalLiabilityPaisa = foodLiabilityPaisa + householdLiabilityPaisa + otherChargesPaisa;
 
     const netBalancePaisa =
       openingCreditPaisa +
@@ -381,7 +398,7 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
       guestFoodLiabilityPaisa,
       foodLiabilityPaisa,
       householdLiabilityPaisa,
-      otherChargesPaisa: 0,
+      otherChargesPaisa,
       totalLiabilityPaisa,
       netBalancePaisa,
       settlementStatus,

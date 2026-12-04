@@ -7,6 +7,7 @@ import type {
   DeleteMemberResult,
   Deposit,
   Expense,
+  ExtraMemberCharge,
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
@@ -306,6 +307,8 @@ export class SupabaseMessRepository implements MessRepository {
     memberId: string,
     mealSlot: MealSlot,
     isActive: boolean,
+    _actorMemberId: string,
+    unitsMilliOverride?: number,
   ): Promise<MealEntry> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_set_meal_entry', {
@@ -313,6 +316,7 @@ export class SupabaseMessRepository implements MessRepository {
       p_member_id: memberId,
       p_meal_slot: mealSlot,
       p_is_active: isActive,
+      p_units_milli: unitsMilliOverride ?? null,
     });
     if (error) throw new Error(error.message);
     return data as MealEntry;
@@ -913,6 +917,48 @@ export class SupabaseMessRepository implements MessRepository {
       .from('bill_payments')
       .update({ thanked_seen_at: new Date().toISOString() })
       .eq('id', paymentId);
+    if (error) throw new Error(error.message);
+  }
+
+  async listExtraCharges(monthId: string): Promise<ExtraMemberCharge[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('extra_member_charges')
+      .select('*')
+      .eq('month_id', monthId)
+      .order('charge_date', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as ExtraMemberCharge[];
+  }
+
+  async addExtraCharge(
+    input: { member_id: string; charge_date: string; title: string; amount_paisa: number },
+    actorMemberId: string,
+  ): Promise<ExtraMemberCharge> {
+    const supabase = getSupabaseClient();
+    const monthId = input.charge_date.slice(0, 7);
+    const { data, error } = await supabase
+      .from('extra_member_charges')
+      .insert({
+        month_id: monthId,
+        member_id: input.member_id,
+        charge_date: input.charge_date,
+        title: input.title,
+        amount_paisa: input.amount_paisa,
+        created_by: actorMemberId,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ExtraMemberCharge;
+  }
+
+  async deleteExtraCharge(chargeId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from('extra_member_charges')
+      .delete()
+      .eq('id', chargeId);
     if (error) throw new Error(error.message);
   }
 }

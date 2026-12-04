@@ -125,6 +125,12 @@ export function DashboardPage({
     enabled: Boolean(currentMember),
   });
 
+  const extraChargesQuery = useQuery({
+    queryKey: ['extra-charges', activeMonthId],
+    queryFn: () => repository.listExtraCharges(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
   const [analyticsMode, setAnalyticsMode] = useState<'spend' | 'meals' | 'rate'>('spend');
   const [selectedDayIso, setSelectedDayIso] = useState<string | null>(null);
 
@@ -176,10 +182,11 @@ export function DashboardPage({
       reimbursements: data.reimbursements,
       otherIncomes: data.otherIncomes,
       settlements: data.settlements,
+      extraCharges: extraChargesQuery.data ?? [],
       memberOpeningCreditsPaisa: data.memberOpenings,
       defaultHouseholdRule: householdRule,
     });
-  }, [data, members, householdRule]);
+  }, [data, members, householdRule, extraChargesQuery.data]);
 
   const trends = useMemo(() => {
     const all = allMonthsQuery.data;

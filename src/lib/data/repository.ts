@@ -6,6 +6,7 @@ import type {
   Deposit,
   Expense,
   ExpenseCategory,
+  ExtraMemberCharge,
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
@@ -215,6 +216,7 @@ export interface MessRepository {
     mealSlot: MealSlot,
     isActive: boolean,
     actorMemberId: string,
+    unitsMilliOverride?: number,
   ): Promise<MealEntry>;
   bulkSetDayMeals(
     mealDate: string,
@@ -277,4 +279,10 @@ export interface MessRepository {
     actorMemberId: string,
   ): Promise<void>;
   markBillThankYouSeen(paymentId: string): Promise<void>;
+  listExtraCharges(monthId: string): Promise<ExtraMemberCharge[]>;
+  addExtraCharge(
+    input: { member_id: string; charge_date: string; title: string; amount_paisa: number },
+    actorMemberId: string,
+  ): Promise<ExtraMemberCharge>;
+  deleteExtraCharge(chargeId: string, actorMemberId: string): Promise<void>;
 }
