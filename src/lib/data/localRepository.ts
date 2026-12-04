@@ -1890,11 +1890,10 @@ export class LocalMessRepository implements MessRepository {
     const notices = [...(next.notices ?? [])];
     const idx = notices.findIndex((n) => n.id === noticeId);
     if (idx === -1) throw new Error('Notice not found.');
-    const readSet = new Set(notices[idx].read_by_member_ids);
-    readSet.add(actor.id);
+    // Reset read_by_member_ids to only the replier so everyone else gets notified of the new reply
     notices[idx] = {
       ...notices[idx],
-      read_by_member_ids: Array.from(readSet),
+      read_by_member_ids: [actor.id],
       replies: [
         ...notices[idx].replies,
         {

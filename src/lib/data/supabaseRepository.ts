@@ -791,12 +791,10 @@ export class SupabaseMessRepository implements MessRepository {
     ]);
     if (!row) throw new Error('Notice not found.');
     const replies = Array.isArray(row.replies) ? row.replies : [];
-    const readIds = Array.isArray(row.read_by_member_ids) ? (row.read_by_member_ids as string[]) : [];
-    const updatedReads = readIds.includes(memberId) ? readIds : [...readIds, memberId];
     const { data, error } = await supabase
       .from('mess_notices')
       .update({
-        read_by_member_ids: updatedReads,
+        read_by_member_ids: [memberId],
         replies: [
           ...replies,
           {
