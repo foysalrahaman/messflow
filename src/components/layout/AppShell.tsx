@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -125,6 +125,17 @@ export function AppShell({
     return count;
   };
 
+  const joinRequestsQuery = useQuery({
+    queryKey: ['join-requests'],
+    queryFn: () => repository.listJoinRequests(),
+    enabled: currentMember?.role === 'admin',
+  });
+
+  const pendingJoinRequests = useMemo(
+    () => (joinRequestsQuery.data ?? []).filter((r) => r.status === 'pending'),
+    [joinRequestsQuery.data],
+  );
+
   const unreadNoticesCount = useMemo(() => {
     if (!currentMember) return 0;
     return visibleNotices.reduce(
@@ -133,7 +144,8 @@ export function AppShell({
     );
   }, [visibleNotices, currentMember]);
 
-  const totalBadgeCount = unreadNoticesCount + upcomingBills.length;
+  const totalBadgeCount =
+    unreadNoticesCount + upcomingBills.length + pendingJoinRequests.length;
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#f4f6fb] text-slate-900 lg:flex print:block print:bg-white">
@@ -449,6 +461,30 @@ export function AppShell({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {currentMember?.role === 'admin' && pendingJoinRequests.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/70 p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-violet-900">
+                  Pending Member Requests ({pendingJoinRequests.length})
+                </p>
+                <Link
+                  to="/members"
+                  onClick={() => setNotifOpen(false)}
+                  className="font-semibold text-violet-700 hover:underline"
+                >
+                  Review in Members →
+                </Link>
+              </div>
+              <div className="space-y-1">
+                {pendingJoinRequests.map((req) => (
+                  <p key={req.id} className="text-violet-800">
+                    <strong>{req.display_name}</strong> ({req.full_name}) · {req.email}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
 

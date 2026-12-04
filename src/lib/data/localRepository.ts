@@ -12,6 +12,7 @@ import type {
   MealEntry,
   MealSlot,
   Member,
+  MemberJoinRequest,
   MemberLedgerEntry,
   MessNotice,
   MessSettings,
@@ -65,6 +66,7 @@ export interface LocalDbState {
   auditLogs: AuditLog[];
   recurringBills?: RecurringBill[];
   notices?: MessNotice[];
+  joinRequests?: MemberJoinRequest[];
 }
 
 function nowIso(): string {
@@ -1919,5 +1921,133 @@ export class LocalMessRepository implements MessRepository {
     next.notices = notices;
     this.save(next);
     return structuredClone(notices[idx]);
+  }
+
+  async listJoinRequests(): Promise<MemberJoinRequest[]> {
+    return structuredClone(this.state.joinRequests ?? []);
+  }
+
+  async submitJoinRequest(input: {
+    display_name: string;
+    full_name: string;
+    email: string;
+    phone?: string | null;
+  }): Promise<MemberJoinRequest> {
+    const email = input.email.trim().toLowerCase();
+    const display_name = input.display_name.trim();
+    const full_name = input.full_name.trim();
+    const phone = input.phone?.trim() || null;
+    if (!email || display_name.length < 2 || full_name.length < 2) {
+      throw new Error('Full name, nickname, and email are required.');
+    }
+    const next = structuredClone(this.state);
+    const list = [...(next.joinRequests ?? [])];
+    const existingIdx = list.findIndex(
+      (r) => r.email.toLowerCase() === email && r.status === 'pending',
+    );
+    const ts = nowIso();
+    if (existingIdx !== -1) {
+      list[existingIdx] = { ...list[existingIdx], display_name, full_name, phone };
+      next.joinRequests = list;
+      this.save(next);
+      return structuredClone(list[existingIdx]);
+    }
+    const req: MemberJoinRequest = {
+      id: makeUuid(),
+      auth_user_id: null,
+      display_name,
+      full_name,
+      email,
+      phone,
+      status: 'pending',
+      target_member_id: null,
+      reviewed_by: null,
+      reviewed_at: null,
+      created_at: ts,
+    };
+    next.joinRequests = [req, ...list];
+    this.save(next);
+    return structuredClone(req);
+  }
+
+  async approveJoinRequest(requestId: string, targetMemberId?: string | null): Promise<Member> {
+    const admin = this.state.members.find((m) => m.role === 'admin') ?? this.state.members[0];
+    if (!admin) throw new Error('Admin account required.');
+    const next = structuredClone(this.state);
+    const list = [...(next.joinRequests ?? [])];
+    const idx = list.findIndex((r) => r.id === requestId && r.status === 'pending');
+    if (idx === -1) throw new Error('Pending join request not found.');
+    const req = list[idx];
+    const ts = nowIso();
+    let member: Member;
+    if (targetMemberId) {
+      const mIdx = next.members.findIndex((m) => m.id === targetMemberId);
+      if (mIdx === -1) throw new Error('Target member not found.');
+      next.members[mIdx] = {
+        ...next.members[mIdx],
+        full_name: req.full_name,
+        email: req.email,
+        phone: req.phone ?? next.members[mIdx].phone,
+        is_active: true,
+        updated_at: ts,
+      };
+      member = next.members[mIdx];
+    } else {
+      member = {
+        id: makeUuid(),
+        auth_user_id: req.auth_user_id,
+        display_name: req.display_name,
+        full_name: req.full_name,
+        email: req.email,
+        phone: req.phone,
+        role: 'member',
+        is_active: true,
+        joined_on: todayIso(),
+        left_on: null,
+        initial_opening_balance_paisa: 0,
+        notes: null,
+        created_at: ts,
+        updated_at: ts,
+      };
+      next.members = [...next.members, member];
+    }
+    list[idx] = {
+      ...req,
+      status: 'approved',
+      target_member_id: member.id,
+      reviewed_by: admin.id,
+      reviewed_at: ts,
+    };
+    next.joinRequests = list;
+    const notice: MessNotice = {
+      id: makeUuid(),
+      title: 'Approved a new member',
+      body: `${member.display_name} (${req.email}) has been approved and added to the mess.`,
+      target_member_id: null,
+      created_by: admin.id,
+      read_by_member_ids: [],
+      read_at_by_member: {},
+      replies: [],
+      created_at: ts,
+    };
+    next.notices = [notice, ...(next.notices ?? [])];
+    this.save(next);
+    return structuredClone(member);
+  }
+
+  async rejectJoinRequest(requestId: string): Promise<void> {
+    const admin = this.state.members.find((m) => m.role === 'admin') ?? this.state.members[0];
+    const next = structuredClone(this.state);
+    const list = [...(next.joinRequests ?? [])];
+    const idx = list.findIndex((r) => r.id === requestId && r.status === 'pending');
+    if (idx === -1) throw new Error('Pending join request not found.');
+    list[idx] = {
+      ...list[idx],
+      status: 'rejected',
+      reviewed_by: admin?.id ?? null,
+      reviewed_at: nowIso(),
+    };
+    next.joinRequests = list;
+    this.save(next);
   }
 }

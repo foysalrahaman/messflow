@@ -287,3 +287,19 @@ export interface DeleteMemberResult {
   reason?: string;
   dependencies?: Record<string, number>;
 }
+
+export type JoinRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface MemberJoinRequest {
+  id: string;
+  auth_user_id: string | null;
+  display_name: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  status: JoinRequestStatus;
+  target_member_id: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}

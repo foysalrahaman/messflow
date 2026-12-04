@@ -11,6 +11,7 @@ import type {
   MealEntry,
   MealSlot,
   Member,
+  MemberJoinRequest,
   MemberLedgerEntry,
   MemberRole,
   MessNotice,
@@ -254,4 +255,13 @@ export interface MessRepository {
   ): Promise<MessNotice>;
   markNoticeRead(noticeId: string, memberId: string): Promise<void>;
   replyToNotice(noticeId: string, message: string, memberId: string): Promise<MessNotice>;
+  listJoinRequests(): Promise<MemberJoinRequest[]>;
+  submitJoinRequest(input: {
+    display_name: string;
+    full_name: string;
+    email: string;
+    phone?: string | null;
+  }): Promise<MemberJoinRequest>;
+  approveJoinRequest(requestId: string, targetMemberId?: string | null): Promise<Member>;
+  rejectJoinRequest(requestId: string): Promise<void>;
 }

@@ -12,6 +12,7 @@ import type {
   MealEntry,
   MealSlot,
   Member,
+  MemberJoinRequest,
   MessNotice,
   MessSettings,
   MonthlyClosing,
@@ -811,5 +812,50 @@ export class SupabaseMessRepository implements MessRepository {
       .single();
     if (error) throw new Error(error.message);
     return data as MessNotice;
+  }
+
+  async listJoinRequests(): Promise<MemberJoinRequest[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('member_join_requests')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MemberJoinRequest[];
+  }
+
+  async submitJoinRequest(input: {
+    display_name: string;
+    full_name: string;
+    email: string;
+    phone?: string | null;
+  }): Promise<MemberJoinRequest> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_submit_join_request', {
+      p_display_name: input.display_name,
+      p_full_name: input.full_name,
+      p_email: input.email,
+      p_phone: input.phone ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as MemberJoinRequest;
+  }
+
+  async approveJoinRequest(requestId: string, targetMemberId?: string | null): Promise<Member> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_approve_join_request', {
+      p_request_id: requestId,
+      p_target_member_id: targetMemberId ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Member;
+  }
+
+  async rejectJoinRequest(requestId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.rpc('rpc_reject_join_request', {
+      p_request_id: requestId,
+    });
+    if (error) throw new Error(error.message);
   }
 }

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import {
   AlertTriangle,
+  Check,
+  Clock,
   Eye,
   Pencil,
   Plus,
@@ -14,6 +16,7 @@ import {
   UserCheck,
   UserX,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
@@ -259,6 +262,57 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
   const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
   const [deleteResult, setDeleteResult] = useState<DeleteMemberResult | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
+
+  const isAdmin = currentMember?.role === 'admin';
+
+  const joinRequestsQuery = useQuery({
+    queryKey: ['join-requests'],
+    queryFn: () => repository.listJoinRequests(),
+    enabled: isAdmin,
+  });
+
+  const pendingRequests = useMemo(
+    () => (joinRequestsQuery.data ?? []).filter((r) => r.status === 'pending'),
+    [joinRequestsQuery.data],
+  );
+
+  const unlinkedMembers = useMemo(
+    () => members.filter((m) => !m.auth_user_id),
+    [members],
+  );
+
+  const approveRequestMutation = useMutation({
+    mutationFn: async ({
+      requestId,
+      targetMemberId,
+    }: {
+      requestId: string;
+      targetMemberId?: string | null;
+    }) => repository.approveJoinRequest(requestId, targetMemberId ?? null),
+    onSuccess: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['members'] }),
+        queryClient.invalidateQueries({ queryKey: ['join-requests'] }),
+        queryClient.invalidateQueries({ queryKey: ['mess-notices'] }),
+      ]);
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : 'Approval failed.');
+    },
+  });
+
+  const rejectRequestMutation = useMutation({
+    mutationFn: async (requestId: string) => repository.rejectJoinRequest(requestId),
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['join-requests'] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : 'Rejection failed.');
+    },
+  });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -343,6 +397,90 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
           </Button>
         </RoleGuard>
       </div>
+
+      {isAdmin && pendingRequests.length > 0 && (
+        <Card className="border-violet-200 bg-violet-50/40 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-violet-600" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Pending Member Requests ({pendingRequests.length})
+              </h2>
+            </div>
+            <Badge tone="amber">Needs Approval</Badge>
+          </div>
+
+          <div className="space-y-2.5">
+            {pendingRequests.map((req) => {
+              const autoMatch = unlinkedMembers.find(
+                (m) => m.display_name.toLowerCase() === req.display_name.toLowerCase(),
+              );
+              const selectedTarget =
+                linkTargets[req.id] !== undefined ? linkTargets[req.id] : (autoMatch?.id ?? '');
+
+              return (
+                <div
+                  key={req.id}
+                  className="flex flex-col gap-3 rounded-xl border border-violet-200/80 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-bold text-slate-900">
+                      {req.display_name}{' '}
+                      <span className="font-normal text-slate-500">({req.full_name})</span>
+                    </p>
+                    <p className="text-slate-600">
+                      {req.email}
+                      {req.phone ? ` · ${req.phone}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Link target for ${req.display_name}`}
+                      value={selectedTarget}
+                      onChange={(e) =>
+                        setLinkTargets((prev) => ({ ...prev, [req.id]: e.target.value }))
+                      }
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                    >
+                      <option value="">Create as New Member</option>
+                      {unlinkedMembers.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Link to existing: {m.display_name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <Button
+                      size="sm"
+                      loading={approveRequestMutation.isPending}
+                      onClick={() =>
+                        approveRequestMutation.mutate({
+                          requestId: req.id,
+                          targetMemberId: selectedTarget || null,
+                        })
+                      }
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Approve
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={rejectRequestMutation.isPending}
+                      onClick={() => rejectRequestMutation.mutate(req.id)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <Card className="p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

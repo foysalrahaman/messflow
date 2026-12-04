@@ -3,7 +3,13 @@ import { LocalMessRepository } from '@/lib/data/localRepository';
 import type { MessRepository } from '@/lib/data/repository';
 import { SupabaseMessRepository } from '@/lib/data/supabaseRepository';
 import { getSupabaseClient, isLocalDemoEnabled, isSupabaseConfigured } from '@/lib/supabase';
-import type { Member, MemberRole } from '@/types/domain';
+import type { Member, MemberJoinRequest, MemberRole } from '@/types/domain';
+
+export interface SignUpProfileInput {
+  display_name: string;
+  full_name: string;
+  phone?: string;
+}
 
 interface AuthState {
   repository: MessRepository;
@@ -11,10 +17,12 @@ interface AuthState {
   isAuthenticated: boolean;
   userEmail: string | null;
   currentMember: Member | null;
+  pendingJoinRequest: MemberJoinRequest | null;
   authError: string | null;
   isDemoMode: boolean;
   signInWithPassword: (email: string, password: string) => Promise<void>;
-  signUpWithPassword: (email: string, password: string) => Promise<void>;
+  signUpWithPassword: (email: string, password: string, profile?: SignUpProfileInput) => Promise<void>;
+  submitPendingJoinRequest: (profile: SignUpProfileInput) => Promise<MemberJoinRequest>;
   signOut: () => Promise<void>;
   switchDemoMember: (memberId: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -67,6 +75,7 @@ export function AuthProvider({
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [currentMember, setCurrentMember] = useState<Member | null>(null);
+  const [pendingJoinRequest, setPendingJoinRequest] = useState<MemberJoinRequest | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const loadLocalDemoProfile = async () => {
@@ -101,6 +110,7 @@ export function AuthProvider({
       if (!user) {
         setIsAuthenticated(false);
         setCurrentMember(null);
+        setPendingJoinRequest(null);
         setUserEmail(null);
         return;
       }
@@ -117,17 +127,31 @@ export function AuthProvider({
       if (memberErr) throw memberErr;
       if (existing) {
         setCurrentMember(existing as Member);
+        setPendingJoinRequest(null);
         return;
       }
 
       // Attempt automatic claim by email
       const { data: claimed, error: claimErr } = await supabase.rpc('rpc_claim_member_profile');
-      if (claimErr) {
-        setCurrentMember(null);
-        setAuthError(claimErr.message);
+      if (!claimErr && claimed) {
+        setCurrentMember(claimed as Member);
+        setPendingJoinRequest(null);
         return;
       }
-      setCurrentMember(claimed as Member);
+
+      // Check if user already has a pending/rejected join request
+      const { data: reqData } = await supabase.rpc('rpc_get_my_join_request');
+      const req = (reqData as MemberJoinRequest | null) ?? null;
+      setPendingJoinRequest(req);
+      setCurrentMember(null);
+
+      if (req && req.status === 'pending') {
+        setAuthError(null);
+      } else if (req && req.status === 'rejected') {
+        setAuthError('Your membership request was declined by an administrator.');
+      } else if (claimErr) {
+        setAuthError(claimErr.message);
+      }
     } catch (err) {
       const msg =
         err instanceof Error
@@ -169,12 +193,51 @@ export function AuthProvider({
     if (error) throw new Error(error.message);
   };
 
-  const signUpWithPassword = async (email: string, password: string) => {
+  const signUpWithPassword = async (
+    email: string,
+    password: string,
+    profile?: SignUpProfileInput,
+  ) => {
     if (isDemoMode) return;
     setAuthError(null);
     const supabase = getSupabaseClient();
-    const { error } = await supabase.auth.signUp({ email, password });
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: profile
+        ? {
+            data: {
+              display_name: profile.display_name,
+              full_name: profile.full_name,
+              phone: profile.phone ?? null,
+            },
+          }
+        : undefined,
+    });
     if (error) throw new Error(error.message);
+
+    if (profile) {
+      const req = await repository.submitJoinRequest({
+        display_name: profile.display_name,
+        full_name: profile.full_name,
+        email,
+        phone: profile.phone ?? null,
+      });
+      setPendingJoinRequest(req);
+    }
+  };
+
+  const submitPendingJoinRequest = async (profile: SignUpProfileInput) => {
+    if (!userEmail) throw new Error('Signed-in email is required.');
+    const req = await repository.submitJoinRequest({
+      display_name: profile.display_name,
+      full_name: profile.full_name,
+      email: userEmail,
+      phone: profile.phone ?? null,
+    });
+    setPendingJoinRequest(req);
+    setAuthError(null);
+    return req;
   };
 
   const signOut = async () => {
@@ -218,10 +281,12 @@ export function AuthProvider({
         isAuthenticated,
         userEmail,
         currentMember,
+        pendingJoinRequest,
         authError,
         isDemoMode,
         signInWithPassword,
         signUpWithPassword,
+        submitPendingJoinRequest,
         signOut,
         switchDemoMember,
         refreshProfile,
