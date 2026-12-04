@@ -15,25 +15,27 @@ Production-grade Mess Management and Multi-Ledger Accounting application for sha
    npm install
    ```
 
-2. Configure environment variables:
+3. Configure environment variables (`development`, `staging`, `production`):
    ```bash
-   cp .env.example .env.local
+   cp .env.development.example .env.local
    ```
-   Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for live Supabase mode, or set `VITE_ENABLE_LOCAL_DEMO=true` for local sandbox previewing.
+   See [ENVIRONMENTS.md](docs/ENVIRONMENTS.md) for staging/production setup and secret-isolation rules.
 
-3. Apply Supabase SQL migrations in order (`supabase/migrations/`):
+4. Apply Supabase SQL migrations in order (`supabase/migrations/`):
    - `0001_initial_schema.sql`
    - `0002_rls_and_security.sql`
    - `0003_seed_initial_data.sql`
+   - `0004_phase4_operations_and_accounting.sql`
 
-4. Run locally:
+5. Run locally:
    ```bash
    npm run dev
    ```
 
-5. Verify types, build, and automated tests:
+6. Verify types, build, and automated tests:
    ```bash
    npm run typecheck
    npm run test
    npm run build
+   npm run build:staging
    ```

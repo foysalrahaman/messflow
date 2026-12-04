@@ -139,6 +139,23 @@ export interface ReimbursementPayout {
   created_at: string;
 }
 
+export interface FundOtherIncome {
+  id: string;
+  income_code: string;
+  idempotency_key: string;
+  month_id: string;
+  amount_paisa: number;
+  income_at: string;
+  source_label: string;
+  note: string | null;
+  recorded_by: string;
+  is_reversed: boolean;
+  reversed_at: string | null;
+  reversed_by: string | null;
+  reversal_reason: string | null;
+  created_at: string;
+}
+
 export interface MemberLedgerEntry {
   id: string;
   month_id: string;

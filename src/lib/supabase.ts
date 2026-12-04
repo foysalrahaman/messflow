@@ -1,26 +1,19 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { appEnv } from '@/lib/env';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-    supabaseAnonKey &&
-    !supabaseUrl.includes('your-project-ref') &&
-    !supabaseAnonKey.includes('your-supabase-anon-key'),
-);
-
-export const isLocalDemoEnabled =
-  import.meta.env.VITE_ENABLE_LOCAL_DEMO === 'true' || !isSupabaseConfigured;
+export const isSupabaseConfigured = appEnv.isSupabaseConfigured;
+export const isLocalDemoEnabled = appEnv.ENABLE_LOCAL_DEMO || !isSupabaseConfigured;
 
 let client: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient {
-  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
-    throw new Error('Supabase environment variables are not configured.');
+  if (!appEnv.isSupabaseConfigured || !appEnv.SUPABASE_URL || !appEnv.SUPABASE_ANON_KEY) {
+    throw new Error(
+      'Supabase environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) are not configured.',
+    );
   }
   if (!client) {
-    client = createClient(supabaseUrl, supabaseAnonKey, {
+    client = createClient(appEnv.SUPABASE_URL, appEnv.SUPABASE_ANON_KEY, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
@@ -29,4 +22,8 @@ export function getSupabaseClient(): SupabaseClient {
     });
   }
   return client;
+}
+
+export function resetSupabaseClientForTests(): void {
+  client = null;
 }

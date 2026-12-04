@@ -4,13 +4,27 @@ import type {
   AccountingMonth,
   AuditLog,
   DeleteMemberResult,
+  Deposit,
+  Expense,
+  FundLedgerEntry,
+  FundOtherIncome,
+  GuestMealEntry,
+  MealEntry,
+  MealSlot,
   Member,
   MessSettings,
+  ReimbursementPayout,
 } from '@/types/domain';
 import type {
+  AddGuestMealInput,
   CreateMemberInput,
   MemberHistoryBundle,
   MessRepository,
+  MonthDataBundle,
+  PayReimbursementInput,
+  RecordDepositInput,
+  RecordExpenseInput,
+  RecordOtherIncomeInput,
   UpdateMemberInput,
 } from './repository';
 
@@ -113,6 +127,235 @@ export class SupabaseMessRepository implements MessRepository {
       .single();
     if (error) throw new Error(error.message);
     return data as AccountingMonth;
+  }
+
+  async getMonthData(monthId: string): Promise<MonthDataBundle> {
+    const supabase = getSupabaseClient();
+    const month = await this.ensureMonth(monthId);
+
+    const [mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes, ledgerRes] =
+      await Promise.all([
+        supabase.from('meal_entries').select('*').eq('month_id', monthId),
+        supabase
+          .from('guest_meal_entries')
+          .select('*')
+          .eq('month_id', monthId)
+          .order('meal_date', { ascending: false }),
+        supabase
+          .from('deposits')
+          .select('*')
+          .eq('month_id', monthId)
+          .order('deposit_at', { ascending: false }),
+        supabase
+          .from('expenses')
+          .select('*')
+          .eq('month_id', monthId)
+          .order('expense_date', { ascending: false }),
+        supabase
+          .from('reimbursement_payouts')
+          .select('*')
+          .eq('month_id', monthId)
+          .order('payout_at', { ascending: false }),
+        supabase
+          .from('fund_other_incomes')
+          .select('*')
+          .eq('month_id', monthId)
+          .order('income_at', { ascending: false }),
+        supabase
+          .from('fund_ledger_entries')
+          .select('*')
+          .eq('month_id', monthId)
+          .order('occurred_at', { ascending: false }),
+      ]);
+
+    const firstErr = [mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes, ledgerRes].find(
+      (r) => r.error,
+    )?.error;
+    if (firstErr) throw new Error(firstErr.message);
+
+    return {
+      month,
+      mealEntries: (mealsRes.data ?? []) as MealEntry[],
+      guestMealEntries: (guestsRes.data ?? []) as GuestMealEntry[],
+      deposits: (depositsRes.data ?? []) as Deposit[],
+      expenses: (expensesRes.data ?? []) as Expense[],
+      reimbursements: (reimbRes.data ?? []) as ReimbursementPayout[],
+      otherIncomes: (incomeRes.data ?? []) as FundOtherIncome[],
+      fundLedgerEntries: (ledgerRes.data ?? []) as FundLedgerEntry[],
+    };
+  }
+
+  async getAllMonthsSummaryData() {
+    const supabase = getSupabaseClient();
+    const [monthsRes, mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes] =
+      await Promise.all([
+        supabase.from('accounting_months').select('*').order('id', { ascending: true }),
+        supabase.from('meal_entries').select('*'),
+        supabase.from('guest_meal_entries').select('*'),
+        supabase.from('deposits').select('*'),
+        supabase.from('expenses').select('*'),
+        supabase.from('reimbursement_payouts').select('*'),
+        supabase.from('fund_other_incomes').select('*'),
+      ]);
+
+    const firstErr = [monthsRes, mealsRes, guestsRes, depositsRes, expensesRes, reimbRes, incomeRes].find(
+      (r) => r.error,
+    )?.error;
+    if (firstErr) throw new Error(firstErr.message);
+
+    return {
+      months: (monthsRes.data ?? []) as AccountingMonth[],
+      mealEntries: (mealsRes.data ?? []) as MealEntry[],
+      guestMealEntries: (guestsRes.data ?? []) as GuestMealEntry[],
+      deposits: (depositsRes.data ?? []) as Deposit[],
+      expenses: (expensesRes.data ?? []) as Expense[],
+      reimbursements: (reimbRes.data ?? []) as ReimbursementPayout[],
+      otherIncomes: (incomeRes.data ?? []) as FundOtherIncome[],
+    };
+  }
+
+  async setMealEntry(
+    mealDate: string,
+    memberId: string,
+    mealSlot: MealSlot,
+    isActive: boolean,
+  ): Promise<MealEntry> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_set_meal_entry', {
+      p_meal_date: mealDate,
+      p_member_id: memberId,
+      p_meal_slot: mealSlot,
+      p_is_active: isActive,
+    });
+    if (error) throw new Error(error.message);
+    return data as MealEntry;
+  }
+
+  async bulkSetDayMeals(
+    mealDate: string,
+    memberId: string,
+    mode: 'all' | 'none',
+  ): Promise<MealEntry[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_bulk_set_day_meals', {
+      p_meal_date: mealDate,
+      p_member_id: memberId,
+      p_mode: mode,
+    });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MealEntry[];
+  }
+
+  async addGuestMeal(input: AddGuestMealInput): Promise<GuestMealEntry> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_add_guest_meal', {
+      p_host_member_id: input.host_member_id,
+      p_guest_name: input.guest_name,
+      p_meal_date: input.meal_date,
+      p_meal_slot: input.meal_slot,
+      p_units_milli: input.units_milli,
+      p_notes: input.notes ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as GuestMealEntry;
+  }
+
+  async voidGuestMeal(guestMealId: string, reason: string): Promise<GuestMealEntry> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_void_guest_meal', {
+      p_guest_meal_id: guestMealId,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+    return data as GuestMealEntry;
+  }
+
+  async recordDeposit(input: RecordDepositInput): Promise<Deposit> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_record_deposit', {
+      p_idempotency_key: input.idempotency_key,
+      p_member_id: input.member_id,
+      p_amount_paisa: input.amount_paisa,
+      p_deposit_at: input.deposit_at,
+      p_payment_method: input.payment_method,
+      p_reference_note: input.reference_note ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Deposit;
+  }
+
+  async reverseDeposit(depositId: string, reason: string): Promise<Deposit> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_reverse_deposit', {
+      p_deposit_id: depositId,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+    return data as Deposit;
+  }
+
+  async recordOtherIncome(input: RecordOtherIncomeInput): Promise<FundOtherIncome> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_record_other_income', {
+      p_idempotency_key: input.idempotency_key,
+      p_amount_paisa: input.amount_paisa,
+      p_income_at: input.income_at,
+      p_source_label: input.source_label,
+      p_note: input.note ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as FundOtherIncome;
+  }
+
+  async recordExpense(input: RecordExpenseInput): Promise<Expense> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_record_expense', {
+      p_idempotency_key: input.idempotency_key,
+      p_expense_date: input.expense_date,
+      p_category: input.category,
+      p_allocation_rule: input.allocation_rule,
+      p_amount_paisa: input.amount_paisa,
+      p_description: input.description,
+      p_payment_source: input.payment_source,
+      p_paid_by_member_id: input.paid_by_member_id ?? null,
+      p_receipt_path: input.receipt_path ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Expense;
+  }
+
+  async approveExpense(expenseId: string, approve: boolean): Promise<Expense> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_approve_expense', {
+      p_expense_id: expenseId,
+      p_approve: approve,
+    });
+    if (error) throw new Error(error.message);
+    return data as Expense;
+  }
+
+  async reverseExpense(expenseId: string, reason: string): Promise<Expense> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_reverse_expense', {
+      p_expense_id: expenseId,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+    return data as Expense;
+  }
+
+  async payReimbursement(input: PayReimbursementInput): Promise<ReimbursementPayout> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_pay_reimbursement', {
+      p_idempotency_key: input.idempotency_key,
+      p_member_id: input.member_id,
+      p_amount_paisa: input.amount_paisa,
+      p_payout_at: input.payout_at,
+      p_payment_method: input.payment_method,
+      p_reference_note: input.reference_note ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as ReimbursementPayout;
   }
 
   async getMemberHistory(memberId: string): Promise<MemberHistoryBundle> {

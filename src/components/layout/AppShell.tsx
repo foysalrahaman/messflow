@@ -5,10 +5,14 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  History,
   Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Receipt,
   Scale,
   Settings,
@@ -19,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatMonthLabel, shiftMonthId } from '@/lib/calendar';
+import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
 import { Badge, Button, cn } from '@/components/ui/Primitives';
 
@@ -26,91 +31,124 @@ interface NavItem {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  section: 'core' | 'finance' | 'closing';
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/meals', label: 'Daily Meals', icon: CalendarDays },
-  { to: '/guests', label: 'Guest Meals', icon: UserPlus },
-  { to: '/expenses', label: 'Expenses', icon: Receipt },
-  { to: '/deposits', label: 'Deposits', icon: Wallet },
-  { to: '/fund', label: 'Central Fund', icon: Landmark },
-  { to: '/settlements', label: 'Settlements', icon: Scale },
-  { to: '/members', label: 'Members', icon: Users },
-  { to: '/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'core' },
+  { to: '/meals', label: 'Daily Meals', icon: CalendarDays, section: 'core' },
+  { to: '/guests', label: 'Guest Meals', icon: UserPlus, section: 'core' },
+  { to: '/expenses', label: 'Expenses', icon: Receipt, section: 'finance' },
+  { to: '/deposits', label: 'Deposits', icon: Wallet, section: 'finance' },
+  { to: '/fund', label: 'Central Fund', icon: Landmark, section: 'finance' },
+  { to: '/members', label: 'Members', icon: Users, section: 'finance' },
+  { to: '/settlements', label: 'Monthly Settlement', icon: Scale, section: 'closing' },
+  { to: '/history', label: 'Monthly History', icon: History, section: 'closing' },
+  { to: '/reports', label: 'Reports', icon: BarChart3, section: 'closing' },
+  { to: '/settings', label: 'Settings', icon: Settings, section: 'closing' },
 ];
 
 export function AppShell({
   activeMonthId,
   onChangeMonth,
   members,
+  liveMillRatePaisa = 10000,
+  isDemoPreview = true,
   children,
 }: {
   activeMonthId: string;
   onChangeMonth: (nextMonthId: string) => void;
   members: Member[];
+  liveMillRatePaisa?: number;
+  isDemoPreview?: boolean;
   children: React.ReactNode;
 }) {
   const { currentMember, isDemoMode, signOut, switchDemoMember } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
-      {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
-        <div className="flex h-15 items-center justify-between border-b border-slate-200 px-5">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 lg:flex">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        aria-label="Desktop sidebar"
+        className={cn(
+          'hidden lg:flex lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:transition-[width] lg:duration-200',
+          sidebarCollapsed ? 'lg:w-18' : 'lg:w-60',
+        )}
+      >
+        <div className="flex h-15 items-center justify-between border-b border-slate-200 px-3.5">
+          <div className="flex items-center gap-2 overflow-hidden">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-xs font-bold text-white">
               MF
             </div>
-            <div>
-              <span className="text-sm font-bold tracking-tight text-slate-900">MESSFLOW</span>
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                Accounting
-              </span>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
+                  MESSFLOW
+                </span>
+                <span className="block truncate text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Mess Accounting
+                </span>
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4" aria-label="Primary">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
+                title={sidebarCollapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                    'flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
+                    sidebarCollapsed && 'justify-center px-0',
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700'
+                      ? 'bg-teal-50 text-teal-800'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                   )
                 }
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-3">
-          {currentMember && (
+        <div className="border-t border-slate-200 p-2.5">
+          {currentMember && !sidebarCollapsed && (
             <div className="rounded-lg bg-slate-50 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-xs font-semibold text-slate-800">
                   {currentMember.display_name}
                 </span>
-                <Badge tone={currentMember.role === 'admin' ? 'emerald' : 'slate'}>
+                <Badge tone={currentMember.role === 'admin' ? 'teal' : 'slate'}>
                   {currentMember.role}
                 </Badge>
               </div>
               {isDemoMode && members.length > 0 && (
                 <div className="mt-2">
                   <label htmlFor="demo-actor-select" className="block text-[10px] text-slate-500">
-                    Sandbox Actor
+                    Preview Role
                   </label>
                   <select
                     id="demo-actor-select"
@@ -142,26 +180,26 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Slide-Out Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/45"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="relative flex w-64 flex-col bg-white shadow-xl">
+          <div className="relative flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-              <span className="text-sm font-bold text-slate-900">MESSFLOW</span>
+              <span className="text-sm font-bold text-slate-900">MESSFLOW Navigation</span>
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileNavOpen(false)}
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+                className="min-h-10 min-w-10 rounded-md p-2 text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
+            <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Mobile menu">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -171,9 +209,9 @@ export function AppShell({
                     onClick={() => setMobileNavOpen(false)}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium',
+                        'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
                         isActive
-                          ? 'bg-emerald-50 text-emerald-700'
+                          ? 'bg-teal-50 text-teal-800'
                           : 'text-slate-600 hover:bg-slate-100',
                       )
                     }
@@ -188,15 +226,16 @@ export function AppShell({
         </div>
       )}
 
-      {/* Main Content Column */}
+      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-15 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs lg:px-6">
-          <div className="flex items-center gap-2.5">
+        {/* Structured Top Navigation */}
+        <header className="sticky top-0 z-30 flex min-h-15 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-xs lg:px-6">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               aria-label="Open navigation"
               onClick={() => setMobileNavOpen(true)}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 lg:hidden"
+              className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -206,46 +245,59 @@ export function AppShell({
                 type="button"
                 aria-label="Previous month"
                 onClick={() => onChangeMonth(shiftMonthId(activeMonthId, -1))}
-                className="rounded-md p-1 text-slate-600 hover:bg-white hover:text-slate-900"
+                className="flex min-h-8 min-w-8 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="min-w-32 px-2 text-center text-xs font-semibold text-slate-800">
+              <span className="min-w-28 px-2 text-center text-xs font-semibold text-slate-800">
                 {formatMonthLabel(activeMonthId)}
               </span>
               <button
                 type="button"
                 aria-label="Next month"
                 onClick={() => onChangeMonth(shiftMonthId(activeMonthId, 1))}
-                className="rounded-md p-1 text-slate-600 hover:bg-white hover:text-slate-900"
+                className="flex min-h-8 min-w-8 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {isDemoMode ? (
-              <Badge tone="amber">Local Sandbox</Badge>
-            ) : (
-              <Badge tone="emerald">PostgreSQL Live</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs sm:flex">
+              <span className="text-teal-700">Live Mill Rate:</span>
+              <span className="font-mono-num font-bold text-teal-900">
+                {formatBdt(liveMillRatePaisa)}
+              </span>
+            </div>
+
+            {isDemoPreview && (
+              <Badge tone="amber">DEMO DATA · Preview Only</Badge>
             )}
           </div>
         </header>
 
-        <main className="flex-1 p-4 pb-20 lg:p-6 lg:pb-8">{children}</main>
+        {isDemoPreview && (
+          <div className="border-b border-amber-200 bg-amber-50/80 px-4 py-1.5 text-center text-[11px] font-medium text-amber-900">
+            UI/UX Design Preview — Using realistic sample data for Sabbir, Niyam, Mariful & Arafat. No live database records are connected or modified.
+          </div>
+        )}
+
+        <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8">
+          {children}
+        </main>
       </div>
 
-      {/* Mobile Bottom Quick Nav */}
+      {/* Mobile Bottom One-Handed Quick Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white lg:hidden"
       >
         {[
           { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
           { to: '/meals', label: 'Meals', icon: CalendarDays },
           { to: '/expenses', label: 'Expenses', icon: Receipt },
-          { to: '/members', label: 'Members', icon: Users },
+          { to: '/fund', label: 'Fund', icon: Landmark },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -254,8 +306,8 @@ export function AppShell({
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
-                  isActive ? 'text-emerald-700' : 'text-slate-500',
+                  'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
+                  isActive ? 'text-teal-700' : 'text-slate-500',
                 )
               }
             >
@@ -264,6 +316,14 @@ export function AppShell({
             </NavLink>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+          <span>More</span>
+        </button>
       </nav>
     </div>
   );

@@ -4,12 +4,19 @@ import type {
   DeleteMemberResult,
   Deposit,
   Expense,
+  ExpenseCategory,
+  FundLedgerEntry,
+  FundOtherIncome,
   GuestMealEntry,
   MealEntry,
+  MealSlot,
   Member,
   MemberLedgerEntry,
   MemberRole,
   MessSettings,
+  PaymentMethod,
+  PaymentSource,
+  ReimbursementPayout,
 } from '@/types/domain';
 
 export interface CreateMemberInput {
@@ -43,6 +50,64 @@ export interface MemberHistoryBundle {
   ledgerEntries: MemberLedgerEntry[];
 }
 
+export interface MonthDataBundle {
+  month: AccountingMonth;
+  mealEntries: MealEntry[];
+  guestMealEntries: GuestMealEntry[];
+  deposits: Deposit[];
+  expenses: Expense[];
+  reimbursements: ReimbursementPayout[];
+  otherIncomes: FundOtherIncome[];
+  fundLedgerEntries: FundLedgerEntry[];
+}
+
+export interface AddGuestMealInput {
+  host_member_id: string;
+  guest_name: string;
+  meal_date: string;
+  meal_slot: MealSlot;
+  units_milli: number;
+  notes?: string | null;
+}
+
+export interface RecordDepositInput {
+  idempotency_key: string;
+  member_id: string;
+  amount_paisa: number;
+  deposit_at: string;
+  payment_method: PaymentMethod;
+  reference_note?: string | null;
+}
+
+export interface RecordOtherIncomeInput {
+  idempotency_key: string;
+  amount_paisa: number;
+  income_at: string;
+  source_label: string;
+  note?: string | null;
+}
+
+export interface RecordExpenseInput {
+  idempotency_key: string;
+  expense_date: string;
+  category: ExpenseCategory;
+  allocation_rule: 'meal_rate' | 'equal_active' | 'meal_proportional' | 'custom';
+  amount_paisa: number;
+  description: string;
+  payment_source: PaymentSource;
+  paid_by_member_id?: string | null;
+  receipt_path?: string | null;
+}
+
+export interface PayReimbursementInput {
+  idempotency_key: string;
+  member_id: string;
+  amount_paisa: number;
+  payout_at: string;
+  payment_method: PaymentMethod;
+  reference_note?: string | null;
+}
+
 export interface MessRepository {
   readonly mode: 'supabase' | 'local';
   getSettings(): Promise<MessSettings>;
@@ -53,6 +118,38 @@ export interface MessRepository {
   deleteMemberIfUnused(memberId: string, actorMemberId: string): Promise<DeleteMemberResult>;
   listMonths(): Promise<AccountingMonth[]>;
   ensureMonth(monthId: string): Promise<AccountingMonth>;
+  getMonthData(monthId: string): Promise<MonthDataBundle>;
+  getAllMonthsSummaryData(): Promise<{
+    months: AccountingMonth[];
+    mealEntries: MealEntry[];
+    guestMealEntries: GuestMealEntry[];
+    deposits: Deposit[];
+    expenses: Expense[];
+    reimbursements: ReimbursementPayout[];
+    otherIncomes: FundOtherIncome[];
+  }>;
+  setMealEntry(
+    mealDate: string,
+    memberId: string,
+    mealSlot: MealSlot,
+    isActive: boolean,
+    actorMemberId: string,
+  ): Promise<MealEntry>;
+  bulkSetDayMeals(
+    mealDate: string,
+    memberId: string,
+    mode: 'all' | 'none',
+    actorMemberId: string,
+  ): Promise<MealEntry[]>;
+  addGuestMeal(input: AddGuestMealInput, actorMemberId: string): Promise<GuestMealEntry>;
+  voidGuestMeal(guestMealId: string, reason: string, actorMemberId: string): Promise<GuestMealEntry>;
+  recordDeposit(input: RecordDepositInput, actorMemberId: string): Promise<Deposit>;
+  reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit>;
+  recordOtherIncome(input: RecordOtherIncomeInput, actorMemberId: string): Promise<FundOtherIncome>;
+  recordExpense(input: RecordExpenseInput, actorMemberId: string): Promise<Expense>;
+  approveExpense(expenseId: string, approve: boolean, actorMemberId: string): Promise<Expense>;
+  reverseExpense(expenseId: string, reason: string, actorMemberId: string): Promise<Expense>;
+  payReimbursement(input: PayReimbursementInput, actorMemberId: string): Promise<ReimbursementPayout>;
   getMemberHistory(memberId: string): Promise<MemberHistoryBundle>;
   listAuditLogs(limit?: number): Promise<AuditLog[]>;
 }

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Loader2, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
+import { formatBdt } from '@/lib/money';
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(' ');
@@ -7,7 +8,7 @@ export function cn(...classes: Array<string | false | null | undefined>): string
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
 }
 
@@ -21,21 +22,22 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-    primary: 'bg-emerald-600 text-white hover:bg-emerald-700 border-transparent shadow-xs',
+    primary: 'bg-teal-700 text-white hover:bg-teal-800 border-transparent shadow-xs',
     secondary: 'bg-white text-slate-700 hover:bg-slate-50 border-slate-300 shadow-xs',
     danger: 'bg-rose-600 text-white hover:bg-rose-700 border-transparent shadow-xs',
     ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 border-transparent',
   };
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
-    sm: 'px-2.5 py-1.5 text-xs',
-    md: 'px-3.5 py-2 text-sm',
+    sm: 'min-h-8 px-2.5 py-1.5 text-xs',
+    md: 'min-h-9 px-3.5 py-2 text-sm',
+    lg: 'min-h-11 px-4 py-2.5 text-sm',
   };
 
   return (
     <button
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600/40 disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],
         className,
@@ -48,7 +50,7 @@ export function Button({
   );
 }
 
-type BadgeTone = 'slate' | 'emerald' | 'amber' | 'rose' | 'indigo';
+export type BadgeTone = 'slate' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'teal';
 
 export function Badge({
   tone = 'slate',
@@ -65,11 +67,12 @@ export function Badge({
     amber: 'bg-amber-50 text-amber-800 border-amber-200',
     rose: 'bg-rose-50 text-rose-700 border-rose-200',
     indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    teal: 'bg-teal-50 text-teal-800 border-teal-200',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium',
+        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium',
         tones[tone],
         className,
       )}
@@ -89,6 +92,170 @@ export function Card({
   return (
     <div className={cn('rounded-xl border border-slate-200 bg-white shadow-2xs', className)}>
       {children}
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  badge,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  badge?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">{title}</h1>
+          {badge}
+        </div>
+        {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  delta,
+  deltaTone = 'slate',
+  icon,
+  highlighted = false,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  delta?: string;
+  deltaTone?: BadgeTone;
+  icon?: React.ReactNode;
+  highlighted?: boolean;
+}) {
+  return (
+    <Card className={cn('p-4', highlighted && 'border-teal-300 bg-teal-50/40')}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-xs font-medium text-slate-500">{label}</span>
+        {icon && <div className="text-slate-400">{icon}</div>}
+      </div>
+      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-mono-num text-xl font-bold text-slate-900">{value}</span>
+        {delta && <Badge tone={deltaTone}>{delta}</Badge>}
+      </div>
+      {hint && <p className="mt-1.5 text-xs text-slate-500">{hint}</p>}
+    </Card>
+  );
+}
+
+export function CurrencyText({
+  paisa,
+  colorSemantic = false,
+  className,
+}: {
+  paisa: number;
+  colorSemantic?: boolean;
+  className?: string;
+}) {
+  const toneClass = !colorSemantic
+    ? 'text-slate-900'
+    : paisa > 0
+      ? 'text-emerald-700'
+      : paisa < 0
+        ? 'text-rose-700'
+        : 'text-slate-600';
+
+  return <span className={cn('font-mono-num font-semibold', toneClass, className)}>{formatBdt(paisa)}</span>;
+}
+
+export function Tabs<T extends string>({
+  items,
+  value,
+  onChange,
+}: {
+  items: ReadonlyArray<{ id: T; label: string; count?: number }>;
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1"
+    >
+      {items.map((item) => {
+        const active = item.id === value;
+        return (
+          <button
+            key={item.id}
+            role="tab"
+            type="button"
+            aria-selected={active}
+            onClick={() => onChange(item.id)}
+            className={cn(
+              'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors',
+              active
+                ? 'bg-white text-slate-900 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900',
+            )}
+          >
+            <span>{item.label}</span>
+            {item.count !== undefined && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-600">
+                {item.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AlertBanner({
+  tone = 'info',
+  title,
+  description,
+  action,
+}: {
+  tone?: 'info' | 'warning' | 'error' | 'success';
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
+  const styles = {
+    info: {
+      box: 'border-slate-200 bg-slate-50 text-slate-800',
+      icon: <Info className="h-4 w-4 text-slate-600" />,
+    },
+    warning: {
+      box: 'border-amber-200 bg-amber-50 text-amber-900',
+      icon: <AlertTriangle className="h-4 w-4 text-amber-700" />,
+    },
+    error: {
+      box: 'border-rose-200 bg-rose-50 text-rose-900',
+      icon: <AlertCircle className="h-4 w-4 text-rose-700" />,
+    },
+    success: {
+      box: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+      icon: <CheckCircle2 className="h-4 w-4 text-emerald-700" />,
+    },
+  }[tone];
+
+  return (
+    <div className={cn('flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between', styles.box)}>
+      <div className="flex items-start gap-2.5">
+        <div className="mt-0.5 shrink-0">{styles.icon}</div>
+        <div>
+          <p className="text-xs font-semibold">{title}</p>
+          {description && <p className="mt-0.5 text-xs opacity-90">{description}</p>}
+        </div>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -137,6 +304,72 @@ export function Modal({
   );
 }
 
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  variant = 'danger',
+  requireReason = false,
+  reasonLabel = 'Reason (Required for audit trail)',
+  loading = false,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: 'primary' | 'danger';
+  requireReason?: boolean;
+  reasonLabel?: string;
+  loading?: boolean;
+  onCancel: () => void;
+  onConfirm: (reason?: string) => void;
+}) {
+  const [reason, setReason] = React.useState('');
+
+  React.useEffect(() => {
+    if (!open) setReason('');
+  }, [open]);
+
+  return (
+    <Modal open={open} onClose={onCancel} title={title}>
+      <div className="space-y-4">
+        <p className="text-sm text-slate-600">{description}</p>
+        {requireReason && (
+          <FieldLabel htmlFor="confirm-reason" label={reasonLabel} required>
+            <textarea
+              id="confirm-reason"
+              rows={2}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Explain why this adjustment or reversal is needed..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+            />
+          </FieldLabel>
+        )}
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+          <Button
+            type="button"
+            variant={variant}
+            loading={loading}
+            disabled={requireReason && reason.trim().length === 0}
+            onClick={() => onConfirm(requireReason ? reason.trim() : undefined)}
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function EmptyState({
   icon,
   title,
@@ -150,7 +383,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-10 text-center">
-      <div className="mb-3 rounded-full bg-white p-2.5 text-slate-500 shadow-2xs border border-slate-200">
+      <div className="mb-3 rounded-full border border-slate-200 bg-white p-2.5 text-slate-500 shadow-2xs">
         {icon}
       </div>
       <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
@@ -160,16 +393,28 @@ export function EmptyState({
   );
 }
 
+export function SkeletonRow({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-2.5" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="h-10 w-full animate-pulse rounded-lg bg-slate-100" />
+      ))}
+    </div>
+  );
+}
+
 export function FieldLabel({
   htmlFor,
   label,
   required,
+  hint,
   error,
   children,
 }: {
   htmlFor: string;
   label: string;
   required?: boolean;
+  hint?: string;
   error?: string;
   children: React.ReactNode;
 }) {
@@ -180,6 +425,7 @@ export function FieldLabel({
         {required && <span className="ml-0.5 text-rose-600">*</span>}
       </label>
       {children}
+      {hint && !error && <p className="text-[11px] text-slate-500">{hint}</p>}
       {error && <p className="text-xs text-rose-600">{error}</p>}
     </div>
   );

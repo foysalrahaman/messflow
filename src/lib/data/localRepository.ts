@@ -5,16 +5,26 @@ import type {
   DeleteMemberResult,
   Deposit,
   Expense,
+  FundLedgerEntry,
+  FundOtherIncome,
   GuestMealEntry,
   MealEntry,
+  MealSlot,
   Member,
   MemberLedgerEntry,
   MessSettings,
+  ReimbursementPayout,
 } from '@/types/domain';
 import type {
+  AddGuestMealInput,
   CreateMemberInput,
   MemberHistoryBundle,
   MessRepository,
+  MonthDataBundle,
+  PayReimbursementInput,
+  RecordDepositInput,
+  RecordExpenseInput,
+  RecordOtherIncomeInput,
   UpdateMemberInput,
 } from './repository';
 
@@ -28,6 +38,9 @@ export interface LocalDbState {
   guestMealEntries: GuestMealEntry[];
   deposits: Deposit[];
   expenses: Expense[];
+  reimbursements: ReimbursementPayout[];
+  otherIncomes: FundOtherIncome[];
+  fundLedgerEntries: FundLedgerEntry[];
   memberLedgerEntries: MemberLedgerEntry[];
   auditLogs: AuditLog[];
 }
@@ -49,6 +62,11 @@ function makeUuid(): string {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
+}
+
+function makeCode(prefix: string, monthId: string): string {
+  const rand = makeUuid().replace(/-/g, '').slice(0, 6).toUpperCase();
+  return `${prefix}-${monthId.replace('-', '')}-${rand}`;
 }
 
 const INITIAL_MEMBER_SEEDS: Array<{ display_name: string; role: 'admin' | 'member' }> = [
@@ -114,24 +132,29 @@ export function createInitialLocalDb(): LocalDbState {
     guestMealEntries: [],
     deposits: [],
     expenses: [],
+    reimbursements: [],
+    otherIncomes: [],
+    fundLedgerEntries: [],
     memberLedgerEntries: [],
     auditLogs: [],
   };
 }
 
-/**
- * Ensures the four initial members exist without ever removing, renaming,
- * or replacing existing member records.
- */
 export function ensureInitialMembersSeeded(state: LocalDbState): LocalDbState {
-  const existingNames = new Set(state.members.map((m) => m.display_name));
+  const normalized: LocalDbState = {
+    ...state,
+    reimbursements: state.reimbursements ?? [],
+    otherIncomes: state.otherIncomes ?? [],
+    fundLedgerEntries: state.fundLedgerEntries ?? [],
+  };
+  const existingNames = new Set(normalized.members.map((m) => m.display_name));
   const ts = nowIso();
   const today = todayIso();
   let changed = false;
 
   for (const seed of INITIAL_MEMBER_SEEDS) {
     if (!existingNames.has(seed.display_name)) {
-      state.members.push({
+      normalized.members.push({
         id: makeUuid(),
         display_name: seed.display_name,
         full_name: seed.display_name,
@@ -150,10 +173,7 @@ export function ensureInitialMembersSeeded(state: LocalDbState): LocalDbState {
       changed = true;
     }
   }
-  if (changed) {
-    return { ...state, members: [...state.members] };
-  }
-  return state;
+  return changed ? { ...normalized, members: [...normalized.members] } : normalized;
 }
 
 export class LocalMessRepository implements MessRepository {
@@ -210,20 +230,55 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(this.state);
   }
 
-  seedTestDependency(
-    fn: (state: LocalDbState) => void,
-  ): void {
+  seedTestDependency(fn: (state: LocalDbState) => void): void {
     const next = structuredClone(this.state);
     fn(next);
     this.save(next);
   }
 
-  private assertAdmin(actorMemberId: string): Member {
+  private getActor(actorMemberId: string): Member {
     const actor = this.state.members.find((m) => m.id === actorMemberId);
-    if (!actor || actor.role !== 'admin') {
-      throw new Error('Only administrators can perform this action.');
+    if (!actor) throw new Error('Authenticated member profile not found.');
+    return actor;
+  }
+
+  private assertAdmin(actorMemberId: string): Member {
+    const actor = this.getActor(actorMemberId);
+    if (actor.role !== 'admin') throw new Error('Only administrators can perform this action.');
+    return actor;
+  }
+
+  private assertAdminOrManager(actorMemberId: string): Member {
+    const actor = this.getActor(actorMemberId);
+    if (actor.role !== 'admin' && actor.role !== 'manager') {
+      throw new Error('Only administrators or managers can perform this action.');
     }
     return actor;
+  }
+
+  private resolveOpenMonthForDate(next: LocalDbState, dateIso: string): AccountingMonth {
+    const monthId = dateIso.slice(0, 7);
+    let month = next.months.find((m) => m.id === monthId);
+    if (!month) {
+      const { year, month: mNum } = parseMonthId(monthId);
+      const { startDate, endDate } = getMonthStartEnd(monthId);
+      month = {
+        id: monthId,
+        year,
+        month: mNum,
+        start_date: startDate,
+        end_date: endDate,
+        status: 'open',
+        fund_opening_balance_paisa: 0,
+        closed_at: null,
+        closed_by: null,
+      };
+      next.months.push(month);
+    }
+    if (month.status === 'closed') {
+      throw new Error(`Accounting month ${monthId} is closed and locked against direct edits.`);
+    }
+    return month;
   }
 
   async getSettings(): Promise<MessSettings> {
@@ -248,10 +303,7 @@ export class LocalMessRepository implements MessRepository {
     if (!displayName || !fullName) {
       throw new Error('Display name and full name are required.');
     }
-    const duplicate = this.state.members.some(
-      (m) => m.display_name.toLowerCase() === displayName.toLowerCase(),
-    );
-    if (duplicate) {
+    if (this.state.members.some((m) => m.display_name.toLowerCase() === displayName.toLowerCase())) {
       throw new Error(`Member "${displayName}" already exists.`);
     }
 
@@ -292,15 +344,14 @@ export class LocalMessRepository implements MessRepository {
     this.assertAdmin(actorMemberId);
     const next = structuredClone(this.state);
     const idx = next.members.findIndex((m) => m.id === input.id);
-    if (idx === -1) {
-      throw new Error('Member not found.');
-    }
+    if (idx === -1) throw new Error('Member not found.');
 
     const displayName = input.display_name.trim();
-    const duplicate = next.members.some(
-      (m) => m.id !== input.id && m.display_name.toLowerCase() === displayName.toLowerCase(),
-    );
-    if (duplicate) {
+    if (
+      next.members.some(
+        (m) => m.id !== input.id && m.display_name.toLowerCase() === displayName.toLowerCase(),
+      )
+    ) {
       throw new Error(`Another member with display name "${displayName}" already exists.`);
     }
 
@@ -335,9 +386,7 @@ export class LocalMessRepository implements MessRepository {
   async deleteMemberIfUnused(memberId: string, actorMemberId: string): Promise<DeleteMemberResult> {
     this.assertAdmin(actorMemberId);
     const target = this.state.members.find((m) => m.id === memberId);
-    if (!target) {
-      throw new Error('Member not found.');
-    }
+    if (!target) throw new Error('Member not found.');
 
     const meals = this.state.mealEntries.filter((e) => e.member_id === memberId).length;
     const guests = this.state.guestMealEntries.filter(
@@ -350,13 +399,15 @@ export class LocalMessRepository implements MessRepository {
       (e) => e.paid_by_member_id === memberId || e.recorded_by === memberId,
     ).length;
     const ledger = this.state.memberLedgerEntries.filter((l) => l.member_id === memberId).length;
+    const reimb = this.state.reimbursements.filter(
+      (r) => r.member_id === memberId || r.recorded_by === memberId,
+    ).length;
 
-    const total = meals + guests + deposits + expenses + ledger;
-    if (total > 0) {
+    if (meals + guests + deposits + expenses + ledger + reimb > 0) {
       return {
         deleted: false,
-        reason: `Cannot permanently delete ${target.display_name} because historical records exist (meals: ${meals}, guests: ${guests}, deposits: ${deposits}, expenses: ${expenses}, ledger: ${ledger}). Deactivate the member instead.`,
-        dependencies: { meals, guests, deposits, expenses, ledger },
+        reason: `Cannot permanently delete ${target.display_name} because historical records exist (meals: ${meals}, guests: ${guests}, deposits: ${deposits}, expenses: ${expenses}, ledger: ${ledger}, reimbursements: ${reimb}). Deactivate the member instead.`,
+        dependencies: { meals, guests, deposits, expenses, ledger, reimbursements: reimb },
       };
     }
 
@@ -399,6 +450,677 @@ export class LocalMessRepository implements MessRepository {
     next.months.push(created);
     this.save(next);
     return structuredClone(created);
+  }
+
+  async getMonthData(monthId: string): Promise<MonthDataBundle> {
+    const month = await this.ensureMonth(monthId);
+    return {
+      month,
+      mealEntries: structuredClone(this.state.mealEntries.filter((e) => e.month_id === monthId)),
+      guestMealEntries: structuredClone(
+        this.state.guestMealEntries
+          .filter((g) => g.month_id === monthId)
+          .sort((a, b) => b.meal_date.localeCompare(a.meal_date)),
+      ),
+      deposits: structuredClone(
+        this.state.deposits
+          .filter((d) => d.month_id === monthId)
+          .sort((a, b) => b.deposit_at.localeCompare(a.deposit_at)),
+      ),
+      expenses: structuredClone(
+        this.state.expenses
+          .filter((e) => e.month_id === monthId)
+          .sort((a, b) => b.expense_date.localeCompare(a.expense_date)),
+      ),
+      reimbursements: structuredClone(
+        this.state.reimbursements
+          .filter((r) => r.month_id === monthId)
+          .sort((a, b) => b.payout_at.localeCompare(a.payout_at)),
+      ),
+      otherIncomes: structuredClone(
+        this.state.otherIncomes
+          .filter((o) => o.month_id === monthId)
+          .sort((a, b) => b.income_at.localeCompare(a.income_at)),
+      ),
+      fundLedgerEntries: structuredClone(
+        this.state.fundLedgerEntries
+          .filter((f) => f.month_id === monthId)
+          .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
+      ),
+    };
+  }
+
+  async getAllMonthsSummaryData() {
+    return structuredClone({
+      months: [...this.state.months].sort((a, b) => a.id.localeCompare(b.id)),
+      mealEntries: this.state.mealEntries,
+      guestMealEntries: this.state.guestMealEntries,
+      deposits: this.state.deposits,
+      expenses: this.state.expenses,
+      reimbursements: this.state.reimbursements,
+      otherIncomes: this.state.otherIncomes,
+    });
+  }
+
+  async setMealEntry(
+    mealDate: string,
+    memberId: string,
+    mealSlot: MealSlot,
+    isActive: boolean,
+    actorMemberId: string,
+  ): Promise<MealEntry> {
+    const actor = this.getActor(actorMemberId);
+    if (actor.role === 'viewer') throw new Error('Viewers cannot modify meals.');
+    if (
+      actor.role === 'member' &&
+      (actor.id !== memberId || !this.state.settings.member_self_meal_edit)
+    ) {
+      throw new Error('You are only permitted to update your own meals.');
+    }
+
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, mealDate);
+    const units =
+      mealSlot === 'breakfast'
+        ? next.settings.breakfast_units_milli
+        : mealSlot === 'lunch'
+          ? next.settings.lunch_units_milli
+          : next.settings.dinner_units_milli;
+
+    const ts = nowIso();
+    const idx = next.mealEntries.findIndex(
+      (e) => e.member_id === memberId && e.meal_date === mealDate && e.meal_slot === mealSlot,
+    );
+
+    let saved: MealEntry;
+    if (idx >= 0) {
+      saved = {
+        ...next.mealEntries[idx],
+        is_active: isActive,
+        units_milli: units,
+        updated_by: actor.id,
+        updated_at: ts,
+      };
+      next.mealEntries[idx] = saved;
+    } else {
+      saved = {
+        id: makeUuid(),
+        month_id: month.id,
+        member_id: memberId,
+        meal_date: mealDate,
+        meal_slot: mealSlot,
+        units_milli: units,
+        is_active: isActive,
+        updated_by: actor.id,
+        updated_at: ts,
+      };
+      next.mealEntries.push(saved);
+    }
+
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'meal_entries',
+      record_id: saved.id,
+      action: isActive ? 'MEAL_ACTIVATED' : 'MEAL_DEACTIVATED',
+      actor_member_id: actor.id,
+      reason: `${mealSlot} on ${mealDate} set to ${isActive}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(saved);
+  }
+
+  async bulkSetDayMeals(
+    mealDate: string,
+    memberId: string,
+    mode: 'all' | 'none',
+    actorMemberId: string,
+  ): Promise<MealEntry[]> {
+    const slots: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
+    const results: MealEntry[] = [];
+    for (const slot of slots) {
+      results.push(await this.setMealEntry(mealDate, memberId, slot, mode === 'all', actorMemberId));
+    }
+    return results;
+  }
+
+  async addGuestMeal(input: AddGuestMealInput, actorMemberId: string): Promise<GuestMealEntry> {
+    const actor = this.getActor(actorMemberId);
+    if (actor.role === 'viewer') throw new Error('Viewers cannot log guest meals.');
+    if (actor.role === 'member' && actor.id !== input.host_member_id) {
+      throw new Error('Members can only log guests under themselves.');
+    }
+    if (!input.guest_name.trim()) throw new Error('Guest name is required.');
+    if (input.units_milli <= 0) throw new Error('Guest meal units must be positive.');
+
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, input.meal_date);
+    const ts = nowIso();
+    const row: GuestMealEntry = {
+      id: makeUuid(),
+      month_id: month.id,
+      host_member_id: input.host_member_id,
+      guest_name: input.guest_name.trim(),
+      meal_date: input.meal_date,
+      meal_slot: input.meal_slot,
+      units_milli: Math.trunc(input.units_milli),
+      notes: input.notes?.trim() || null,
+      is_voided: false,
+      recorded_by: actor.id,
+      created_at: ts,
+    };
+    next.guestMealEntries.unshift(row);
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'guest_meal_entries',
+      record_id: row.id,
+      action: 'ADD_GUEST_MEAL',
+      actor_member_id: actor.id,
+      reason: `Guest ${row.guest_name} hosted on ${row.meal_date}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(row);
+  }
+
+  async voidGuestMeal(
+    guestMealId: string,
+    reason: string,
+    actorMemberId: string,
+  ): Promise<GuestMealEntry> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (!reason.trim()) throw new Error('A void reason is required.');
+
+    const next = structuredClone(this.state);
+    const idx = next.guestMealEntries.findIndex((g) => g.id === guestMealId);
+    if (idx === -1) throw new Error('Guest meal entry not found.');
+
+    this.resolveOpenMonthForDate(next, next.guestMealEntries[idx].meal_date);
+    const updated: GuestMealEntry = { ...next.guestMealEntries[idx], is_voided: true };
+    next.guestMealEntries[idx] = updated;
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'guest_meal_entries',
+      record_id: updated.id,
+      action: 'VOID_GUEST_MEAL',
+      actor_member_id: actor.id,
+      reason: reason.trim(),
+      created_at: nowIso(),
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
+  async recordDeposit(input: RecordDepositInput, actorMemberId: string): Promise<Deposit> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const existing = this.state.deposits.find((d) => d.idempotency_key === input.idempotency_key);
+    if (existing) return structuredClone(existing);
+    if (input.amount_paisa <= 0) throw new Error('Deposit amount must be positive.');
+
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, input.deposit_at.slice(0, 10));
+    const ts = nowIso();
+    const code = makeCode('DEP', month.id);
+
+    const deposit: Deposit = {
+      id: makeUuid(),
+      transaction_code: code,
+      idempotency_key: input.idempotency_key,
+      month_id: month.id,
+      member_id: input.member_id,
+      amount_paisa: Math.trunc(input.amount_paisa),
+      deposit_at: input.deposit_at || ts,
+      payment_method: input.payment_method,
+      reference_note: input.reference_note?.trim() || null,
+      recorded_by: actor.id,
+      is_reversed: false,
+      reversed_at: null,
+      reversed_by: null,
+      reversal_reason: null,
+      created_at: ts,
+    };
+
+    next.deposits.unshift(deposit);
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      entry_type: 'deposit',
+      direction: 'inflow',
+      amount_paisa: deposit.amount_paisa,
+      source_table: 'deposits',
+      source_id: deposit.id,
+      occurred_at: deposit.deposit_at,
+      recorded_by: actor.id,
+      note: deposit.reference_note ?? code,
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      member_id: deposit.member_id,
+      entry_type: 'deposit',
+      signed_amount_paisa: deposit.amount_paisa,
+      source_table: 'deposits',
+      source_id: deposit.id,
+      occurred_at: deposit.deposit_at,
+      recorded_by: actor.id,
+      note: deposit.reference_note ?? code,
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'deposits',
+      record_id: deposit.id,
+      action: 'RECORD_DEPOSIT',
+      actor_member_id: actor.id,
+      reason: `Deposit ${code}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(deposit);
+  }
+
+  async reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (!reason.trim()) throw new Error('Reversal reason is required.');
+
+    const next = structuredClone(this.state);
+    const idx = next.deposits.findIndex((d) => d.id === depositId);
+    if (idx === -1) throw new Error('Deposit not found.');
+    const existing = next.deposits[idx];
+    if (existing.is_reversed) return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.deposit_at.slice(0, 10));
+    const ts = nowIso();
+    const updated: Deposit = {
+      ...existing,
+      is_reversed: true,
+      reversed_at: ts,
+      reversed_by: actor.id,
+      reversal_reason: reason.trim(),
+    };
+    next.deposits[idx] = updated;
+
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      entry_type: 'deposit_reversal',
+      direction: 'outflow',
+      amount_paisa: existing.amount_paisa,
+      source_table: 'deposits',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: reason.trim(),
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      member_id: existing.member_id,
+      entry_type: 'deposit_reversal',
+      signed_amount_paisa: -existing.amount_paisa,
+      source_table: 'deposits',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: reason.trim(),
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'deposits',
+      record_id: existing.id,
+      action: 'REVERSE_DEPOSIT',
+      actor_member_id: actor.id,
+      reason: reason.trim(),
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
+  async recordOtherIncome(
+    input: RecordOtherIncomeInput,
+    actorMemberId: string,
+  ): Promise<FundOtherIncome> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const existing = this.state.otherIncomes.find((o) => o.idempotency_key === input.idempotency_key);
+    if (existing) return structuredClone(existing);
+    if (input.amount_paisa <= 0) throw new Error('Income amount must be positive.');
+    if (!input.source_label.trim()) throw new Error('Source label is required.');
+
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, input.income_at.slice(0, 10));
+    const ts = nowIso();
+    const code = makeCode('INC', month.id);
+
+    const row: FundOtherIncome = {
+      id: makeUuid(),
+      income_code: code,
+      idempotency_key: input.idempotency_key,
+      month_id: month.id,
+      amount_paisa: Math.trunc(input.amount_paisa),
+      income_at: input.income_at || ts,
+      source_label: input.source_label.trim(),
+      note: input.note?.trim() || null,
+      recorded_by: actor.id,
+      is_reversed: false,
+      reversed_at: null,
+      reversed_by: null,
+      reversal_reason: null,
+      created_at: ts,
+    };
+
+    next.otherIncomes.unshift(row);
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      entry_type: 'other_income',
+      direction: 'inflow',
+      amount_paisa: row.amount_paisa,
+      source_table: 'fund_other_incomes',
+      source_id: row.id,
+      occurred_at: row.income_at,
+      recorded_by: actor.id,
+      note: row.source_label,
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'fund_other_incomes',
+      record_id: row.id,
+      action: 'RECORD_OTHER_INCOME',
+      actor_member_id: actor.id,
+      reason: row.source_label,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(row);
+  }
+
+  async recordExpense(input: RecordExpenseInput, actorMemberId: string): Promise<Expense> {
+    const actor = this.getActor(actorMemberId);
+    if (actor.role === 'viewer') throw new Error('Viewers cannot record expenses.');
+    const existing = this.state.expenses.find((e) => e.idempotency_key === input.idempotency_key);
+    if (existing) return structuredClone(existing);
+    if (input.amount_paisa <= 0) throw new Error('Expense amount must be positive.');
+    if (!input.description.trim()) throw new Error('Expense description is required.');
+    if (input.payment_source === 'personal_member' && !input.paid_by_member_id) {
+      throw new Error('Select the member who paid personally.');
+    }
+
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, input.expense_date);
+    const isFood = input.category === 'food_market';
+    const rule = isFood ? 'meal_rate' : input.allocation_rule === 'meal_rate' ? 'equal_active' : input.allocation_rule;
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    const approvalStatus = isPrivileged ? 'approved' : 'pending';
+    const ts = nowIso();
+    const code = makeCode('EXP', month.id);
+
+    const expense: Expense = {
+      id: makeUuid(),
+      expense_code: code,
+      idempotency_key: input.idempotency_key,
+      month_id: month.id,
+      expense_date: input.expense_date,
+      category: input.category,
+      is_food_eligible: isFood,
+      allocation_rule: rule,
+      amount_paisa: Math.trunc(input.amount_paisa),
+      description: input.description.trim(),
+      payment_source: input.payment_source,
+      paid_by_member_id:
+        input.payment_source === 'personal_member' ? input.paid_by_member_id ?? null : null,
+      approval_status: approvalStatus,
+      approved_by: isPrivileged ? actor.id : null,
+      approved_at: isPrivileged ? ts : null,
+      receipt_path: input.receipt_path ?? null,
+      recorded_by: actor.id,
+      is_reversed: false,
+      reversed_at: null,
+      reversed_by: null,
+      reversal_reason: null,
+      created_at: ts,
+    };
+
+    next.expenses.unshift(expense);
+    if (approvalStatus === 'approved') {
+      this.postExpenseLedgerEntries(next, expense, actor.id);
+    }
+
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'expenses',
+      record_id: expense.id,
+      action: 'RECORD_EXPENSE',
+      actor_member_id: actor.id,
+      reason: expense.description,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(expense);
+  }
+
+  private postExpenseLedgerEntries(
+    next: LocalDbState,
+    expense: Expense,
+    actorId: string,
+  ): void {
+    if (expense.payment_source === 'central_fund') {
+      next.fundLedgerEntries.unshift({
+        id: makeUuid(),
+        month_id: expense.month_id,
+        entry_type: 'fund_expense',
+        direction: 'outflow',
+        amount_paisa: expense.amount_paisa,
+        source_table: 'expenses',
+        source_id: expense.id,
+        occurred_at: `${expense.expense_date}T12:00:00.000Z`,
+        recorded_by: actorId,
+        note: expense.description,
+      });
+    } else if (expense.paid_by_member_id) {
+      next.memberLedgerEntries.unshift({
+        id: makeUuid(),
+        month_id: expense.month_id,
+        member_id: expense.paid_by_member_id,
+        entry_type: 'personal_expense_credit',
+        signed_amount_paisa: expense.amount_paisa,
+        source_table: 'expenses',
+        source_id: expense.id,
+        occurred_at: `${expense.expense_date}T12:00:00.000Z`,
+        recorded_by: actorId,
+        note: expense.description,
+      });
+    }
+  }
+
+  async approveExpense(
+    expenseId: string,
+    approve: boolean,
+    actorMemberId: string,
+  ): Promise<Expense> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.expenses.findIndex((e) => e.id === expenseId);
+    if (idx === -1) throw new Error('Expense not found.');
+    const existing = next.expenses[idx];
+    if (existing.approval_status !== 'pending') return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.expense_date);
+    const ts = nowIso();
+    const updated: Expense = {
+      ...existing,
+      approval_status: approve ? 'approved' : 'rejected',
+      approved_by: actor.id,
+      approved_at: ts,
+    };
+    next.expenses[idx] = updated;
+    if (approve) {
+      this.postExpenseLedgerEntries(next, updated, actor.id);
+    }
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'expenses',
+      record_id: updated.id,
+      action: approve ? 'APPROVE_EXPENSE' : 'REJECT_EXPENSE',
+      actor_member_id: actor.id,
+      reason: updated.description,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
+  async reverseExpense(expenseId: string, reason: string, actorMemberId: string): Promise<Expense> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (!reason.trim()) throw new Error('Reversal reason is required.');
+
+    const next = structuredClone(this.state);
+    const idx = next.expenses.findIndex((e) => e.id === expenseId);
+    if (idx === -1) throw new Error('Expense not found.');
+    const existing = next.expenses[idx];
+    if (existing.is_reversed) return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.expense_date);
+    const ts = nowIso();
+    const updated: Expense = {
+      ...existing,
+      is_reversed: true,
+      reversed_at: ts,
+      reversed_by: actor.id,
+      reversal_reason: reason.trim(),
+    };
+    next.expenses[idx] = updated;
+
+    if (existing.approval_status === 'approved') {
+      if (existing.payment_source === 'central_fund') {
+        next.fundLedgerEntries.unshift({
+          id: makeUuid(),
+          month_id: existing.month_id,
+          entry_type: 'fund_expense_reversal',
+          direction: 'inflow',
+          amount_paisa: existing.amount_paisa,
+          source_table: 'expenses',
+          source_id: existing.id,
+          occurred_at: ts,
+          recorded_by: actor.id,
+          note: reason.trim(),
+        });
+      } else if (existing.paid_by_member_id) {
+        next.memberLedgerEntries.unshift({
+          id: makeUuid(),
+          month_id: existing.month_id,
+          member_id: existing.paid_by_member_id,
+          entry_type: 'personal_expense_reversal',
+          signed_amount_paisa: -existing.amount_paisa,
+          source_table: 'expenses',
+          source_id: existing.id,
+          occurred_at: ts,
+          recorded_by: actor.id,
+          note: reason.trim(),
+        });
+      }
+    }
+
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'expenses',
+      record_id: existing.id,
+      action: 'REVERSE_EXPENSE',
+      actor_member_id: actor.id,
+      reason: reason.trim(),
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
+  async payReimbursement(
+    input: PayReimbursementInput,
+    actorMemberId: string,
+  ): Promise<ReimbursementPayout> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const existing = this.state.reimbursements.find(
+      (r) => r.idempotency_key === input.idempotency_key,
+    );
+    if (existing) return structuredClone(existing);
+
+    const next = structuredClone(this.state);
+    const month = this.resolveOpenMonthForDate(next, input.payout_at.slice(0, 10));
+
+    const credits = next.expenses
+      .filter(
+        (e) =>
+          e.month_id === month.id &&
+          e.payment_source === 'personal_member' &&
+          e.paid_by_member_id === input.member_id &&
+          e.approval_status === 'approved' &&
+          !e.is_reversed,
+      )
+      .reduce((acc, e) => acc + e.amount_paisa, 0);
+
+    const alreadyPaid = next.reimbursements
+      .filter((r) => r.month_id === month.id && r.member_id === input.member_id && !r.is_reversed)
+      .reduce((acc, r) => acc + r.amount_paisa, 0);
+
+    const unpaid = credits - alreadyPaid;
+    if (input.amount_paisa <= 0 || input.amount_paisa > unpaid) {
+      throw new Error(
+        `Reimbursement amount (${input.amount_paisa} paisa) exceeds unpaid personal expense credit (${unpaid} paisa).`,
+      );
+    }
+
+    const ts = nowIso();
+    const code = makeCode('RMB', month.id);
+    const payout: ReimbursementPayout = {
+      id: makeUuid(),
+      payout_code: code,
+      idempotency_key: input.idempotency_key,
+      month_id: month.id,
+      member_id: input.member_id,
+      amount_paisa: Math.trunc(input.amount_paisa),
+      payout_at: input.payout_at || ts,
+      payment_method: input.payment_method,
+      reference_note: input.reference_note?.trim() || null,
+      recorded_by: actor.id,
+      is_reversed: false,
+      created_at: ts,
+    };
+
+    next.reimbursements.unshift(payout);
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      entry_type: 'reimbursement_payout',
+      direction: 'outflow',
+      amount_paisa: payout.amount_paisa,
+      source_table: 'reimbursement_payouts',
+      source_id: payout.id,
+      occurred_at: payout.payout_at,
+      recorded_by: actor.id,
+      note: payout.reference_note ?? code,
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: month.id,
+      member_id: payout.member_id,
+      entry_type: 'reimbursement_payout',
+      signed_amount_paisa: -payout.amount_paisa,
+      source_table: 'reimbursement_payouts',
+      source_id: payout.id,
+      occurred_at: payout.payout_at,
+      recorded_by: actor.id,
+      note: payout.reference_note ?? code,
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'reimbursement_payouts',
+      record_id: payout.id,
+      action: 'PAY_REIMBURSEMENT',
+      actor_member_id: actor.id,
+      reason: `Reimbursement ${code}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(payout);
   }
 
   async getMemberHistory(memberId: string): Promise<MemberHistoryBundle> {

@@ -4,11 +4,25 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoginPage } from '@/components/auth/LoginPage';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { getCurrentMonthId } from '@/lib/calendar';
 import type { MessRepository } from '@/lib/data/repository';
 import { MembersPage } from '@/pages/MembersPage';
 import { MemberDetailPage } from '@/pages/MemberDetailPage';
-import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
+import { DemoDashboardPage } from '@/pages/demo/DemoDashboardPage';
+import { DemoDailyMealsPage, DemoGuestMealsPage } from '@/pages/demo/DemoMealsPages';
+import {
+  DemoCentralFundPage,
+  DemoDepositsPage,
+  DemoExpensesPage,
+} from '@/pages/demo/DemoFinancePages';
+import {
+  DemoHistoryPage,
+  DemoReportsPage,
+  DemoSettingsPage,
+  DemoSettlementPage,
+} from '@/pages/demo/DemoClosingAndReportsPages';
 
 function AuthenticatedRoutes() {
   const { repository, isLoading, currentMember, isDemoMode } = useAuth();
@@ -39,105 +53,107 @@ function AuthenticatedRoutes() {
       activeMonthId={activeMonthId}
       onChangeMonth={setActiveMonthId}
       members={members}
+      isDemoPreview={isDemoMode}
     >
       <Routes>
-        <Route path="/" element={<Navigate to="/members" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/dashboard"
           element={
-            <ModulePlaceholderPage
-              title="Dashboard"
-              phase="Phase 04"
-              description="Live Mill Rate, Central Fund cash balance, member net balances, and monthly trends."
-            />
+            <ProtectedRoute>
+              <DemoDashboardPage />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/meals"
           element={
-            <ModulePlaceholderPage
-              title="Daily Meal Grid"
-              phase="Phase 04"
-              description="Breakfast, Lunch, and Dinner matrix with auto-save and dynamic calendar days."
-            />
+            <ProtectedRoute>
+              <DemoDailyMealsPage activeMonthId={activeMonthId} />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/guests"
           element={
-            <ModulePlaceholderPage
-              title="Guest Meals"
-              phase="Phase 04"
-              description="Temporary guest meal entries charged to host members."
-            />
+            <ProtectedRoute>
+              <DemoGuestMealsPage />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/expenses"
           element={
-            <ModulePlaceholderPage
-              title="Expenses & Reimbursements"
-              phase="Phase 04"
-              description="Food and household expenses distinguishing Central Fund vs. Personal payments."
-            />
+            <ProtectedRoute>
+              <DemoExpensesPage />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/deposits"
           element={
-            <ModulePlaceholderPage
-              title="Member Deposits"
-              phase="Phase 04"
-              description="Track member cash/mobile-wallet deposits with reversals and transaction IDs."
-            />
+            <ProtectedRoute>
+              <DemoDepositsPage />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/fund"
           element={
-            <ModulePlaceholderPage
-              title="Central Mess Fund"
-              phase="Phase 04"
-              description="Cashflow statement and immutable fund ledger."
-            />
+            <ProtectedRoute>
+              <DemoCentralFundPage />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/settlements"
           element={
-            <ModulePlaceholderPage
-              title="Monthly Closing & Settlements"
-              phase="Phase 05"
-              description="Close months, lock historical snapshots, and record Central Fund settlements."
-            />
+            <ProtectedRoute>
+              <DemoSettlementPage />
+            </ProtectedRoute>
           }
         />
         <Route
-          path="/members"
-          element={<MembersPage members={members} isLoading={membersQuery.isLoading} />}
+          path="/history"
+          element={
+            <ProtectedRoute>
+              <DemoHistoryPage />
+            </ProtectedRoute>
+          }
         />
-        <Route path="/members/:memberId" element={<MemberDetailPage />} />
         <Route
           path="/reports"
           element={
-            <ModulePlaceholderPage
-              title="Reports & Exports"
-              phase="Phase 05"
-              description="Monthly statements, CSV exports, and print-ready financial summaries."
-            />
+            <ProtectedRoute>
+              <DemoReportsPage />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/settings"
           element={
-            <ModulePlaceholderPage
-              title="Settings, Google Sheets & Audit"
-              phase="Phase 05"
-              description="Meal weights, household allocation rules, Google Sheets sync, and audit logs."
-            />
+            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+              <DemoSettingsPage />
+            </ProtectedRoute>
           }
         />
-        <Route path="*" element={<Navigate to="/members" replace />} />
+        <Route
+          path="/members"
+          element={
+            <ProtectedRoute>
+              <MembersPage members={members} isLoading={membersQuery.isLoading} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/members/:memberId"
+          element={
+            <ProtectedRoute>
+              <MemberDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </AppShell>
   );
@@ -165,15 +181,17 @@ export function MessflowApp({
   const routerContent = <AuthenticatedRoutes />;
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider injectedRepository={injectedRepository}>
-        {initialEntries ? (
-          <MemoryRouter initialEntries={initialEntries}>{routerContent}</MemoryRouter>
-        ) : (
-          <BrowserRouter>{routerContent}</BrowserRouter>
-        )}
-      </AuthProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider injectedRepository={injectedRepository}>
+          {initialEntries ? (
+            <MemoryRouter initialEntries={initialEntries}>{routerContent}</MemoryRouter>
+          ) : (
+            <BrowserRouter>{routerContent}</BrowserRouter>
+          )}
+        </AuthProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 
