@@ -178,23 +178,28 @@ export function AppShell({
         )}
       >
         <div className="flex h-16 items-center justify-between px-4">
-          <div className="flex items-center gap-2.5 overflow-hidden">
+          <a
+            href="/"
+            aria-label="MessFlow Dashboard"
+            className="flex items-center gap-2.5 overflow-hidden rounded-xl transition-opacity hover:opacity-85"
+          >
             <img
               src="/logo.png"
-              alt="MESSFLOW logo"
+              alt="MessFlow logo"
               className="h-9 w-9 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-xs ring-1 ring-slate-200/70"
             />
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
-                  MESSFLOW
+                <span className="block truncate text-[17px] font-extrabold tracking-tight leading-tight">
+                  <span className="text-[#151438]">Mess</span>
+                  <span className="text-[#6d00ff]">Flow</span>
                 </span>
                 <span className="block truncate text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Smart Ledger
                 </span>
               </div>
             )}
-          </div>
+          </a>
 
           <button
             type="button"
@@ -347,11 +352,21 @@ export function AppShell({
               <Menu className="h-4 w-4" />
             </button>
 
-            <img
-              src="/logo.png"
-              alt="MESSFLOW"
-              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200/70 lg:hidden"
-            />
+            <a
+              href="/"
+              aria-label="MessFlow Dashboard"
+              className="flex items-center gap-1.5 rounded-lg transition-opacity hover:opacity-85 lg:hidden"
+            >
+              <img
+                src="/logo.png"
+                alt="MessFlow"
+                className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200/70"
+              />
+              <span className="hidden text-sm font-extrabold tracking-tight sm:inline">
+                <span className="text-[#151438]">Mess</span>
+                <span className="text-[#6d00ff]">Flow</span>
+              </span>
+            </a>
 
             <div className="flex items-center rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
               <button

@@ -228,7 +228,10 @@ export function LoginPage() {
             className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-xs ring-1 ring-slate-200/80"
           />
           <div>
-            <h1 className="text-lg font-bold text-slate-900">MESSFLOW</h1>
+            <h1 className="text-xl font-extrabold tracking-tight">
+              <span className="text-[#151438]">Mess</span>
+              <span className="text-[#6d00ff]">Flow</span>
+            </h1>
             <p className="text-xs text-slate-500">
               {mode === 'signin'
                 ? 'Mess Management & Financial Accounting'
