@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   History,
   Landmark,
   LayoutDashboard,
@@ -90,6 +91,12 @@ export function AppShell({
   const [noticeBody, setNoticeBody] = useState('');
   const [noticeTargetId, setNoticeTargetId] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [localReadMap, setLocalReadMap] = useState<Record<string, string>>(() => {
     try {
       const raw = window.localStorage.getItem(`messflow_notice_read_${currentMember?.id ?? 'anon'}`);
@@ -444,6 +451,21 @@ export function AppShell({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden items-center gap-1.5 rounded-full border border-[#E5EAF3] bg-[#F3F5FB] px-3 py-1 text-xs text-[#17213A] md:flex">
+              <Clock className="h-3.5 w-3.5 text-[#762BFF]" />
+              <span className="font-mono-num font-bold">
+                {now.toLocaleTimeString('en-US', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: true,
+                })}
+              </span>
+              <span className="text-[#71819F]">
+                · {now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+              </span>
+            </div>
+
             <div className="hidden items-center gap-1.5 rounded-full border border-violet-200/80 bg-violet-50 px-3 py-1 text-xs sm:flex">
               <span className="font-medium text-violet-700">Live Mill Rate:</span>
               <span className="font-mono-num font-bold text-violet-900">

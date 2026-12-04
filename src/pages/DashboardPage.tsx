@@ -684,11 +684,24 @@ export function DashboardPage({
                     );
                   })}
                 </div>
-                <div className="mt-1.5 flex justify-between text-[10px] font-medium text-slate-400">
-                  <span>1</span>
-                  <span>10</span>
-                  <span>20</span>
-                  <span>{dailyAnalytics.length}</span>
+                <div className="mt-1.5 flex items-center gap-[3px]">
+                  {dailyAnalytics.map((day, idx) => {
+                    const isSelected = activeDayRow?.date === day.date;
+                    return (
+                      <button
+                        key={day.date}
+                        type="button"
+                        onClick={() => setSelectedDayIso(day.date)}
+                        className={`flex-1 text-center text-[9px] font-semibold tabular-nums transition-colors ${
+                          isSelected
+                            ? 'font-extrabold text-[#762BFF]'
+                            : 'text-slate-400 hover:text-slate-700'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -877,9 +890,7 @@ export function DashboardPage({
                               : 'bg-[#EDE2FF]/70'
                           }`}
                         />
-                        {(d.day === 1 || d.day % 5 === 0 || d.day === daysInMonth) && (
-                          <span className="text-[9px] font-semibold text-[#71819F]">{d.day}</span>
-                        )}
+                        <span className="text-[9px] font-semibold tabular-nums text-[#71819F]">{d.day}</span>
                       </div>
                     );
                   })}
