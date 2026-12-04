@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
+  Bell,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +17,7 @@ import {
   PanelLeftOpen,
   Receipt,
   Scale,
+  Send,
   Settings,
   UserPlus,
   Users,
@@ -25,7 +28,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { formatMonthLabel, shiftMonthId } from '@/lib/calendar';
 import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
-import { Badge, Button, cn } from '@/components/ui/Primitives';
+import { Badge, Button, Modal, cn } from '@/components/ui/Primitives';
 
 interface NavItem {
   to: string;
@@ -63,9 +66,54 @@ export function AppShell({
   isDemoPreview?: boolean;
   children: React.ReactNode;
 }) {
-  const { currentMember, isDemoMode, signOut, switchDemoMember } = useAuth();
+  const { repository, currentMember, isDemoMode, signOut, switchDemoMember } = useAuth();
+  const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [dismissedBillBanner, setDismissedBillBanner] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
+  const [noticeTargetId, setNoticeTargetId] = useState('');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+
+  const billsQuery = useQuery({
+    queryKey: ['recurring-bills'],
+    queryFn: () => repository.listRecurringBills(),
+    enabled: Boolean(currentMember),
+  });
+
+  const noticesQuery = useQuery({
+    queryKey: ['mess-notices'],
+    queryFn: () => repository.listNotices(),
+    enabled: Boolean(currentMember),
+  });
+
+  const todayDay = new Date().getDate();
+  const upcomingBills = useMemo(() => {
+    return (billsQuery.data ?? []).filter((b) => {
+      if (!b.is_active) return false;
+      const diff = b.due_day - todayDay;
+      return diff >= 0 && diff <= 2;
+    });
+  }, [billsQuery.data, todayDay]);
+
+  const visibleNotices = useMemo(() => {
+    if (!currentMember) return [];
+    return (noticesQuery.data ?? []).filter(
+      (n) =>
+        !n.target_member_id ||
+        n.target_member_id === currentMember.id ||
+        currentMember.role === 'admin',
+    );
+  }, [noticesQuery.data, currentMember]);
+
+  const unreadNoticesCount = useMemo(() => {
+    if (!currentMember) return 0;
+    return visibleNotices.filter((n) => !n.read_by_member_ids.includes(currentMember.id)).length;
+  }, [visibleNotices, currentMember]);
+
+  const totalBadgeCount = unreadNoticesCount + upcomingBills.length;
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#f4f6fb] text-slate-900 lg:flex print:block print:bg-white">
@@ -279,6 +327,20 @@ export function AppShell({
             {isDemoPreview && (
               <Badge tone="amber">DEMO DATA · Preview Only</Badge>
             )}
+
+            <button
+              type="button"
+              aria-label="Notifications"
+              onClick={() => setNotifOpen(true)}
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            >
+              <Bell className="h-4 w-4" />
+              {totalBadgeCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
+                  {totalBadgeCount}
+                </span>
+              )}
+            </button>
           </div>
         </header>
 
@@ -307,8 +369,203 @@ export function AppShell({
         </div>
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8 print:max-w-none print:p-0 print:pb-0">
+          {upcomingBills.length > 0 && !dismissedBillBanner && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 print:hidden">
+              <div>
+                <strong>Bill Due Reminder:</strong>{' '}
+                {upcomingBills
+                  .map((b) => {
+                    const left = b.due_day - todayDay;
+                    const when = left === 0 ? 'due TODAY' : `due in ${left} day${left > 1 ? 's' : ''}`;
+                    return `${b.title} (${formatBdt(b.amount_paisa)} · ${when})`;
+                  })
+                  .join(' · ')}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedBillBanner(true)}
+                className="rounded-md px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {children}
         </main>
+
+      <Modal
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        title="Notifications &amp; Mess Notices"
+        description="Upcoming utility bill reminders and messages from Admin."
+      >
+        <div className="space-y-4">
+          {upcomingBills.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-amber-700">
+                Upcoming Bill Deadlines (Next 2 Days)
+              </p>
+              {upcomingBills.map((b) => {
+                const left = b.due_day - todayDay;
+                return (
+                  <div
+                    key={b.id}
+                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">{b.title}</p>
+                      <p className="text-slate-600">
+                        {left === 0 ? 'Last date TODAY!' : `Due in ${left} day(s) (Day ${b.due_day})`}
+                      </p>
+                    </div>
+                    <span className="font-mono-num font-bold text-slate-900">
+                      {formatBdt(b.amount_paisa)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {currentMember?.role === 'admin' && (
+            <form
+              className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!noticeTitle.trim() || !noticeBody.trim()) return;
+                await repository.createNotice(
+                  {
+                    title: noticeTitle.trim(),
+                    body: noticeBody.trim(),
+                    target_member_id: noticeTargetId || null,
+                  },
+                  currentMember.id,
+                );
+                setNoticeTitle('');
+                setNoticeBody('');
+                setNoticeTargetId('');
+                await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+              }}
+            >
+              <p className="text-xs font-bold text-slate-800">Send Notice / Task to Members</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  value={noticeTitle}
+                  onChange={(e) => setNoticeTitle(e.target.value)}
+                  placeholder="Title (e.g., Cleaning / Bazar)"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+                <select
+                  value={noticeTargetId}
+                  onChange={(e) => setNoticeTargetId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="">All Members</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.display_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={noticeBody}
+                  onChange={(e) => setNoticeBody(e.target.value)}
+                  placeholder="Message (e.g., Aj Niyam ghor musbe)"
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+                <Button type="submit" size="sm">
+                  <Send className="h-3.5 w-3.5" />
+                  Send
+                </Button>
+              </div>
+            </form>
+          )}
+
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              Messages &amp; Feedback
+            </p>
+            {visibleNotices.length === 0 ? (
+              <p className="text-xs text-slate-500">No messages yet.</p>
+            ) : (
+              visibleNotices.map((n) => {
+                const isRead = currentMember
+                  ? n.read_by_member_ids.includes(currentMember.id)
+                  : true;
+                return (
+                  <div
+                    key={n.id}
+                    className={cn(
+                      'space-y-2 rounded-xl border p-3 text-xs',
+                      isRead ? 'border-slate-200 bg-white' : 'border-violet-200 bg-violet-50/50',
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-slate-900">{n.title}</p>
+                        <p className="mt-0.5 text-slate-700">{n.body}</p>
+                      </div>
+                      {!isRead && currentMember && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await repository.markNoticeRead(n.id, currentMember.id);
+                            await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                          }}
+                          className="shrink-0 rounded-md bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800 hover:bg-violet-200"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+
+                    {n.replies.length > 0 && (
+                      <div className="space-y-1 border-t border-slate-100 pt-2">
+                        {n.replies.map((r) => (
+                          <p key={r.id} className="text-[11px] text-slate-600">
+                            <strong className="text-slate-800">{r.member_name}:</strong> {r.message}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {currentMember && (
+                      <form
+                        className="flex gap-1.5 pt-1"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const draft = (replyDrafts[n.id] ?? '').trim();
+                          if (!draft) return;
+                          await repository.replyToNotice(n.id, draft, currentMember.id);
+                          setReplyDrafts((prev) => ({ ...prev, [n.id]: '' }));
+                          await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                        }}
+                      >
+                        <input
+                          value={replyDrafts[n.id] ?? ''}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [n.id]: e.target.value }))
+                          }
+                          placeholder="Write reply / feedback..."
+                          className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px]"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                        >
+                          Reply
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </Modal>
       </div>
 
       {/* Mobile Bottom One-Handed Quick Navigation */}

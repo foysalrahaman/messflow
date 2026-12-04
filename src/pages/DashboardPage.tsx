@@ -338,6 +338,15 @@ export function DashboardPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {currentMember?.role === 'admin' && (
+            <Link
+              to="/deposits"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-2xs transition-colors hover:bg-emerald-100"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              Add Deposit
+            </Link>
+          )}
           <Link
             to="/expenses"
             className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"

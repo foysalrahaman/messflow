@@ -12,8 +12,10 @@ import type {
   MealEntry,
   MealSlot,
   Member,
+  MessNotice,
   MessSettings,
   MonthlyClosing,
+  RecurringBill,
   ReimbursementPayout,
   SettlementTransaction,
   SheetsSyncLog,
@@ -678,5 +680,138 @@ export class SupabaseMessRepository implements MessRepository {
         message: err instanceof Error ? err.message : 'Network error calling /api/sheets-sync.',
       };
     }
+  }
+
+  async listRecurringBills(): Promise<RecurringBill[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('recurring_bills')
+      .select('*')
+      .order('due_day', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as RecurringBill[];
+  }
+
+  async saveRecurringBill(input: {
+    id?: string;
+    title: string;
+    amount_paisa: number;
+    due_day: number;
+    is_active: boolean;
+  }): Promise<RecurringBill> {
+    const supabase = getSupabaseClient();
+    if (input.id) {
+      const { data, error } = await supabase
+        .from('recurring_bills')
+        .update({
+          title: input.title,
+          amount_paisa: input.amount_paisa,
+          due_day: input.due_day,
+          is_active: input.is_active,
+        })
+        .eq('id', input.id)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      return data as RecurringBill;
+    }
+    const { data, error } = await supabase
+      .from('recurring_bills')
+      .insert({
+        title: input.title,
+        amount_paisa: input.amount_paisa,
+        due_day: input.due_day,
+        is_active: input.is_active,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as RecurringBill;
+  }
+
+  async deleteRecurringBill(billId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.from('recurring_bills').delete().eq('id', billId);
+    if (error) throw new Error(error.message);
+  }
+
+  async listNotices(): Promise<MessNotice[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('mess_notices')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MessNotice[];
+  }
+
+  async createNotice(
+    input: { title: string; body: string; target_member_id?: string | null },
+    actorMemberId: string,
+  ): Promise<MessNotice> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('mess_notices')
+      .insert({
+        title: input.title,
+        body: input.body,
+        target_member_id: input.target_member_id ?? null,
+        created_by: actorMemberId,
+        read_by_member_ids: [actorMemberId],
+        replies: [],
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as MessNotice;
+  }
+
+  async markNoticeRead(noticeId: string, memberId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { data: row } = await supabase
+      .from('mess_notices')
+      .select('read_by_member_ids')
+      .eq('id', noticeId)
+      .single();
+    if (!row) return;
+    const list = Array.isArray(row.read_by_member_ids) ? (row.read_by_member_ids as string[]) : [];
+    if (!list.includes(memberId)) {
+      await supabase
+        .from('mess_notices')
+        .update({ read_by_member_ids: [...list, memberId] })
+        .eq('id', noticeId);
+    }
+  }
+
+  async replyToNotice(noticeId: string, message: string, memberId: string): Promise<MessNotice> {
+    const supabase = getSupabaseClient();
+    const [{ data: row }, { data: member }] = await Promise.all([
+      supabase.from('mess_notices').select('*').eq('id', noticeId).single(),
+      supabase.from('members').select('display_name').eq('id', memberId).single(),
+    ]);
+    if (!row) throw new Error('Notice not found.');
+    const replies = Array.isArray(row.replies) ? row.replies : [];
+    const readIds = Array.isArray(row.read_by_member_ids) ? (row.read_by_member_ids as string[]) : [];
+    const updatedReads = readIds.includes(memberId) ? readIds : [...readIds, memberId];
+    const { data, error } = await supabase
+      .from('mess_notices')
+      .update({
+        read_by_member_ids: updatedReads,
+        replies: [
+          ...replies,
+          {
+            id: crypto.randomUUID(),
+            member_id: memberId,
+            member_name: member?.display_name ?? 'Member',
+            message,
+            created_at: new Date().toISOString(),
+          },
+        ],
+      })
+      .eq('id', noticeId)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as MessNotice;
   }
 }

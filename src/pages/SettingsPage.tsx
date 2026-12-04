@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Download, Save, ShieldCheck } from 'lucide-react';
+import { Activity, Download, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   AlertBanner,
@@ -19,7 +19,10 @@ export function SettingsPage() {
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<'rules' | 'sheets' | 'audit'>('rules');
+  const [tab, setTab] = useState<'rules' | 'bills' | 'sheets' | 'audit'>('rules');
+  const [billTitle, setBillTitle] = useState('');
+  const [billAmount, setBillAmount] = useState('');
+  const [billDueDay, setBillDueDay] = useState('5');
   const [messName, setMessName] = useState('MESSFLOW');
   const [bWeight, setBWeight] = useState('1.0');
   const [lWeight, setLWeight] = useState('1.0');
@@ -42,6 +45,12 @@ export function SettingsPage() {
   const auditQuery = useQuery({
     queryKey: ['audit-logs'],
     queryFn: () => repository.listAuditLogs(40),
+    enabled: Boolean(currentMember),
+  });
+
+  const billsQuery = useQuery({
+    queryKey: ['recurring-bills'],
+    queryFn: () => repository.listRecurringBills(),
     enabled: Boolean(currentMember),
   });
 
@@ -129,6 +138,7 @@ export function SettingsPage() {
         onChange={setTab}
         items={[
           { id: 'rules', label: 'Accounting Rules' },
+          { id: 'bills', label: 'Fixed Monthly Bills' },
           { id: 'sheets', label: 'Google Sheets Target' },
           { id: 'audit', label: 'Audit, Backup & Health' },
         ]}
@@ -217,6 +227,111 @@ export function SettingsPage() {
               Save Rules
             </Button>
           </div>
+        </Card>
+      )}
+
+      {tab === 'bills' && (
+        <Card className="space-y-4 p-5">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Fixed Monthly Bills &amp; Due Dates</h2>
+            <p className="text-xs text-slate-500">
+              House rent, electricity, Wi-Fi, or gas bills. Members receive automatic reminders 2 days before each due date.
+            </p>
+          </div>
+
+          <form
+            className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:grid-cols-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!currentMember || !billTitle.trim() || !billAmount.trim()) return;
+              const paisa = Math.round(Number.parseFloat(billAmount) * 100);
+              if (!Number.isFinite(paisa) || paisa <= 0) return;
+              await repository.saveRecurringBill(
+                {
+                  title: billTitle.trim(),
+                  amount_paisa: paisa,
+                  due_day: Number.parseInt(billDueDay, 10) || 1,
+                  is_active: true,
+                },
+                currentMember.id,
+              );
+              setBillTitle('');
+              setBillAmount('');
+              await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
+            }}
+          >
+            <FieldLabel htmlFor="bill-title" label="Bill Name">
+              <input
+                id="bill-title"
+                value={billTitle}
+                onChange={(e) => setBillTitle(e.target.value)}
+                placeholder="e.g., Electricity Bill"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="bill-amt" label="Amount (BDT)">
+              <input
+                id="bill-amt"
+                type="number"
+                min="1"
+                value={billAmount}
+                onChange={(e) => setBillAmount(e.target.value)}
+                placeholder="1500"
+                className="font-mono-num w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="bill-day" label="Last Due Day (1–31)">
+              <input
+                id="bill-day"
+                type="number"
+                min="1"
+                max="31"
+                value={billDueDay}
+                onChange={(e) => setBillDueDay(e.target.value)}
+                className="font-mono-num w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              />
+            </FieldLabel>
+            <div className="flex items-end">
+              <Button type="submit" className="w-full">
+                <Plus className="h-4 w-4" />
+                Add Bill
+              </Button>
+            </div>
+          </form>
+
+          <ResponsiveTable
+            rows={billsQuery.data ?? []}
+            keyExtractor={(b) => b.id}
+            columns={[
+              { key: 'title', header: 'Bill', render: (b) => <span className="font-semibold">{b.title}</span> },
+              {
+                key: 'amt',
+                header: 'Amount',
+                align: 'right',
+                render: (b) => <span className="font-mono-num">৳{(b.amount_paisa / 100).toFixed(2)}</span>,
+              },
+              { key: 'day', header: 'Due Day', render: (b) => <Badge tone="indigo">Day {b.due_day}</Badge> },
+              {
+                key: 'del',
+                header: '',
+                align: 'right',
+                render: (b) => (
+                  <button
+                    type="button"
+                    aria-label={`Delete ${b.title}`}
+                    onClick={async () => {
+                      if (!currentMember) return;
+                      await repository.deleteRecurringBill(b.id, currentMember.id);
+                      await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
+                    }}
+                    className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ),
+              },
+            ]}
+          />
         </Card>
       )}
 

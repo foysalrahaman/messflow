@@ -243,6 +243,34 @@ export interface SheetsSyncLog {
   created_at: string;
 }
 
+export interface RecurringBill {
+  id: string;
+  title: string;
+  amount_paisa: number;
+  due_day: number; // 1..31
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface NoticeReply {
+  id: string;
+  member_id: string;
+  member_name: string;
+  message: string;
+  created_at: string;
+}
+
+export interface MessNotice {
+  id: string;
+  title: string;
+  body: string;
+  target_member_id: string | null;
+  created_by: string;
+  read_by_member_ids: string[];
+  replies: NoticeReply[];
+  created_at: string;
+}
+
 export interface AuditLog {
   id: string;
   table_name: string;

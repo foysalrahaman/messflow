@@ -13,10 +13,12 @@ import type {
   Member,
   MemberLedgerEntry,
   MemberRole,
+  MessNotice,
   MessSettings,
   MonthlyClosing,
   PaymentMethod,
   PaymentSource,
+  RecurringBill,
   ReimbursementPayout,
   SettlementTransaction,
   SheetsSyncLog,
@@ -239,4 +241,17 @@ export interface MessRepository {
   listAuditLogs(limit?: number): Promise<AuditLog[]>;
   listSheetsSyncLogs(limit?: number): Promise<SheetsSyncLog[]>;
   syncMonthToSheets(input: SyncSheetsInput, actorMemberId: string): Promise<SyncSheetsResult>;
+  listRecurringBills(): Promise<RecurringBill[]>;
+  saveRecurringBill(
+    input: { id?: string; title: string; amount_paisa: number; due_day: number; is_active: boolean },
+    actorMemberId: string,
+  ): Promise<RecurringBill>;
+  deleteRecurringBill(billId: string, actorMemberId: string): Promise<void>;
+  listNotices(): Promise<MessNotice[]>;
+  createNotice(
+    input: { title: string; body: string; target_member_id?: string | null },
+    actorMemberId: string,
+  ): Promise<MessNotice>;
+  markNoticeRead(noticeId: string, memberId: string): Promise<void>;
+  replyToNotice(noticeId: string, message: string, memberId: string): Promise<MessNotice>;
 }

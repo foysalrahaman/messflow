@@ -13,8 +13,10 @@ import type {
   MealSlot,
   Member,
   MemberLedgerEntry,
+  MessNotice,
   MessSettings,
   MonthlyClosing,
+  RecurringBill,
   ReimbursementPayout,
   SettlementTransaction,
   SheetsSyncLog,
@@ -61,6 +63,8 @@ export interface LocalDbState {
   sheetsSyncLogs: SheetsSyncLog[];
   memberLedgerEntries: MemberLedgerEntry[];
   auditLogs: AuditLog[];
+  recurringBills?: RecurringBill[];
+  notices?: MessNotice[];
 }
 
 function nowIso(): string {
@@ -1782,5 +1786,128 @@ export class LocalMessRepository implements MessRepository {
     });
     this.save(next);
     return { status: 'failed', message: errMsg };
+  }
+
+  async listRecurringBills(): Promise<RecurringBill[]> {
+    return structuredClone(this.state.recurringBills ?? []);
+  }
+
+  async saveRecurringBill(
+    input: { id?: string; title: string; amount_paisa: number; due_day: number; is_active: boolean },
+    actorMemberId: string,
+  ): Promise<RecurringBill> {
+    this.assertAdmin(actorMemberId);
+    if (!input.title.trim()) throw new Error('Bill title is required.');
+    if (input.amount_paisa <= 0) throw new Error('Bill amount must be positive.');
+    const dueDay = Math.max(1, Math.min(31, Math.trunc(input.due_day)));
+    const next = structuredClone(this.state);
+    const bills = [...(next.recurringBills ?? [])];
+    const ts = nowIso();
+
+    if (input.id) {
+      const idx = bills.findIndex((b) => b.id === input.id);
+      if (idx === -1) throw new Error('Bill not found.');
+      bills[idx] = {
+        ...bills[idx],
+        title: input.title.trim(),
+        amount_paisa: Math.trunc(input.amount_paisa),
+        due_day: dueDay,
+        is_active: input.is_active,
+      };
+      next.recurringBills = bills;
+      this.save(next);
+      return structuredClone(bills[idx]);
+    }
+
+    const created: RecurringBill = {
+      id: makeUuid(),
+      title: input.title.trim(),
+      amount_paisa: Math.trunc(input.amount_paisa),
+      due_day: dueDay,
+      is_active: input.is_active,
+      created_at: ts,
+    };
+    bills.push(created);
+    next.recurringBills = bills;
+    this.save(next);
+    return structuredClone(created);
+  }
+
+  async deleteRecurringBill(billId: string, actorMemberId: string): Promise<void> {
+    this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    next.recurringBills = (next.recurringBills ?? []).filter((b) => b.id !== billId);
+    this.save(next);
+  }
+
+  async listNotices(): Promise<MessNotice[]> {
+    return structuredClone(this.state.notices ?? []);
+  }
+
+  async createNotice(
+    input: { title: string; body: string; target_member_id?: string | null },
+    actorMemberId: string,
+  ): Promise<MessNotice> {
+    const actor = this.assertAdmin(actorMemberId);
+    if (!input.title.trim() || !input.body.trim()) {
+      throw new Error('Notice title and message are required.');
+    }
+    const next = structuredClone(this.state);
+    const notice: MessNotice = {
+      id: makeUuid(),
+      title: input.title.trim(),
+      body: input.body.trim(),
+      target_member_id: input.target_member_id ?? null,
+      created_by: actor.id,
+      read_by_member_ids: [actor.id],
+      replies: [],
+      created_at: nowIso(),
+    };
+    next.notices = [notice, ...(next.notices ?? [])];
+    this.save(next);
+    return structuredClone(notice);
+  }
+
+  async markNoticeRead(noticeId: string, memberId: string): Promise<void> {
+    const next = structuredClone(this.state);
+    const notices = [...(next.notices ?? [])];
+    const idx = notices.findIndex((n) => n.id === noticeId);
+    if (idx === -1) return;
+    if (!notices[idx].read_by_member_ids.includes(memberId)) {
+      notices[idx] = {
+        ...notices[idx],
+        read_by_member_ids: [...notices[idx].read_by_member_ids, memberId],
+      };
+      next.notices = notices;
+      this.save(next);
+    }
+  }
+
+  async replyToNotice(noticeId: string, message: string, memberId: string): Promise<MessNotice> {
+    const actor = this.getActor(memberId);
+    if (!message.trim()) throw new Error('Reply message is required.');
+    const next = structuredClone(this.state);
+    const notices = [...(next.notices ?? [])];
+    const idx = notices.findIndex((n) => n.id === noticeId);
+    if (idx === -1) throw new Error('Notice not found.');
+    const readSet = new Set(notices[idx].read_by_member_ids);
+    readSet.add(actor.id);
+    notices[idx] = {
+      ...notices[idx],
+      read_by_member_ids: Array.from(readSet),
+      replies: [
+        ...notices[idx].replies,
+        {
+          id: makeUuid(),
+          member_id: actor.id,
+          member_name: actor.display_name,
+          message: message.trim(),
+          created_at: nowIso(),
+        },
+      ],
+    };
+    next.notices = notices;
+    this.save(next);
+    return structuredClone(notices[idx]);
   }
 }
