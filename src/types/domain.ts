@@ -230,6 +230,18 @@ export interface PeriodMemberOpening {
   opening_credit_paisa: number;
 }
 
+export interface SheetsSyncLog {
+  id: string;
+  month_id: string | null;
+  spreadsheet_id: string | null;
+  payload_hash: string | null;
+  status: 'success' | 'failed' | 'skipped_duplicate';
+  sheet_tabs_updated: string[];
+  error_message: string | null;
+  triggered_by: string | null;
+  created_at: string;
+}
+
 export interface AuditLog {
   id: string;
   table_name: string;

@@ -17,6 +17,7 @@ import type {
   MonthlyClosing,
   ReimbursementPayout,
   SettlementTransaction,
+  SheetsSyncLog,
 } from '@/types/domain';
 import type {
   AddGuestMealInput,
@@ -32,9 +33,13 @@ import type {
   RecordExpenseInput,
   RecordOtherIncomeInput,
   RecordSettlementInput,
+  SyncSheetsInput,
+  SyncSheetsResult,
   UpdateGuestMealInput,
   UpdateMemberInput,
+  UpdateSettingsInput,
 } from './repository';
+import { LEGACY_PROTECTED_SPREADSHEET_ID } from '@/lib/sheetsExport';
 
 const STORAGE_KEY = 'messflow_local_db_v1';
 
@@ -52,6 +57,7 @@ export interface LocalDbState {
   memberOpeningsByMonth: Record<string, Record<string, number>>;
   monthlyClosings: MonthlyClosing[];
   fundLedgerEntries: FundLedgerEntry[];
+  sheetsSyncLogs: SheetsSyncLog[];
   memberLedgerEntries: MemberLedgerEntry[];
   auditLogs: AuditLog[];
 }
@@ -149,6 +155,7 @@ export function createInitialLocalDb(): LocalDbState {
     memberOpeningsByMonth: {},
     monthlyClosings: [],
     fundLedgerEntries: [],
+    sheetsSyncLogs: [],
     memberLedgerEntries: [],
     auditLogs: [],
   };
@@ -163,6 +170,7 @@ export function ensureInitialMembersSeeded(state: LocalDbState): LocalDbState {
     memberOpeningsByMonth: state.memberOpeningsByMonth ?? {},
     monthlyClosings: state.monthlyClosings ?? [],
     fundLedgerEntries: state.fundLedgerEntries ?? [],
+    sheetsSyncLogs: state.sheetsSyncLogs ?? [],
   };
   const existingNames = new Set(normalized.members.map((m) => m.display_name));
   const ts = nowIso();
@@ -300,6 +308,39 @@ export class LocalMessRepository implements MessRepository {
 
   async getSettings(): Promise<MessSettings> {
     return structuredClone(this.state.settings);
+  }
+
+  async updateSettings(input: UpdateSettingsInput, actorMemberId: string): Promise<MessSettings> {
+    const actor = this.assertAdmin(actorMemberId);
+    if (input.google_sheet_id?.trim() === LEGACY_PROTECTED_SPREADSHEET_ID) {
+      throw new Error(
+        'Refusing to target the original historical spreadsheet. Use a separate reporting Sheet ID.',
+      );
+    }
+    const next = structuredClone(this.state);
+    const ts = nowIso();
+    next.settings = {
+      ...next.settings,
+      mess_name: input.mess_name.trim() || next.settings.mess_name,
+      breakfast_units_milli: Math.max(100, Math.trunc(input.breakfast_units_milli)),
+      lunch_units_milli: Math.max(100, Math.trunc(input.lunch_units_milli)),
+      dinner_units_milli: Math.max(100, Math.trunc(input.dinner_units_milli)),
+      default_household_rule: input.default_household_rule,
+      member_self_meal_edit: input.member_self_meal_edit,
+      google_sheet_id: input.google_sheet_id?.trim() || null,
+      updated_at: ts,
+    };
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'mess_settings',
+      record_id: '1',
+      action: 'UPDATE_SETTINGS',
+      actor_member_id: actor.id,
+      reason: 'Updated mess settings',
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(next.settings);
   }
 
   async listMembers(): Promise<Member[]> {
@@ -1573,5 +1614,65 @@ export class LocalMessRepository implements MessRepository {
 
   async listAuditLogs(limit = 50): Promise<AuditLog[]> {
     return structuredClone(this.state.auditLogs.slice(0, limit));
+  }
+
+  async listSheetsSyncLogs(limit = 30): Promise<SheetsSyncLog[]> {
+    return structuredClone(this.state.sheetsSyncLogs.slice(0, limit));
+  }
+
+  async syncMonthToSheets(
+    input: SyncSheetsInput,
+    actorMemberId: string,
+  ): Promise<SyncSheetsResult> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    if (input.spreadsheetId === LEGACY_PROTECTED_SPREADSHEET_ID) {
+      throw new Error('Cannot overwrite the original legacy Google Sheet.');
+    }
+
+    const next = structuredClone(this.state);
+    const ts = nowIso();
+
+    const duplicate = next.sheetsSyncLogs.find(
+      (l) =>
+        l.month_id === input.monthId &&
+        l.spreadsheet_id === input.spreadsheetId &&
+        l.payload_hash === input.payloadHash &&
+        l.status === 'success',
+    );
+    if (duplicate) {
+      next.sheetsSyncLogs.unshift({
+        id: makeUuid(),
+        month_id: input.monthId,
+        spreadsheet_id: input.spreadsheetId,
+        payload_hash: input.payloadHash,
+        status: 'skipped_duplicate',
+        sheet_tabs_updated: [],
+        error_message: 'Skipped duplicate export (unchanged snapshot already synced).',
+        triggered_by: actor.id,
+        created_at: ts,
+      });
+      this.save(next);
+      return {
+        status: 'skipped_duplicate',
+        message: 'Skipped duplicate export: this exact monthly snapshot was already synced.',
+      };
+    }
+
+    // In local sandbox mode (no Google OAuth Service Account configured), clearly report unconfigured error!
+    const errMsg =
+      'Google Sheets API credentials are not configured in Local Sandbox mode. Deploy to Vercel with GOOGLE_SERVICE_ACCOUNT_JSON to run live Sheets sync.';
+    next.sheetsSyncLogs.unshift({
+      id: makeUuid(),
+      month_id: input.monthId,
+      spreadsheet_id: input.spreadsheetId,
+      payload_hash: input.payloadHash,
+      status: 'failed',
+      sheet_tabs_updated: [],
+      error_message: errMsg,
+      triggered_by: actor.id,
+      created_at: ts,
+    });
+    this.save(next);
+    return { status: 'failed', message: errMsg };
   }
 }

@@ -18,11 +18,9 @@ import { DepositsPage } from '@/pages/DepositsPage';
 import { CentralFundPage } from '@/pages/CentralFundPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { SettlementsPage } from '@/pages/SettlementsPage';
-import {
-  DemoHistoryPage,
-  DemoReportsPage,
-  DemoSettingsPage,
-} from '@/pages/demo/DemoClosingAndReportsPages';
+import { ReportsPage } from '@/pages/ReportsPage';
+import { HistoryPage } from '@/pages/HistoryPage';
+import { SettingsPage } from '@/pages/SettingsPage';
 
 function AuthenticatedRoutes() {
   const { repository, isLoading, currentMember, isDemoMode } = useAuth();
@@ -141,7 +139,7 @@ function AuthenticatedRoutes() {
           path="/history"
           element={
             <ProtectedRoute>
-              <DemoHistoryPage />
+              <HistoryPage members={members} onSelectMonth={setActiveMonthId} />
             </ProtectedRoute>
           }
         />
@@ -149,7 +147,7 @@ function AuthenticatedRoutes() {
           path="/reports"
           element={
             <ProtectedRoute>
-              <DemoReportsPage />
+              <ReportsPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
@@ -157,7 +155,7 @@ function AuthenticatedRoutes() {
           path="/settings"
           element={
             <ProtectedRoute allowedRoles={['admin', 'manager']}>
-              <DemoSettingsPage />
+              <SettingsPage />
             </ProtectedRoute>
           }
         />

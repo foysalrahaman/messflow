@@ -16,6 +16,7 @@ import type {
   MonthlyClosing,
   ReimbursementPayout,
   SettlementTransaction,
+  SheetsSyncLog,
 } from '@/types/domain';
 import type {
   AddGuestMealInput,
@@ -31,8 +32,11 @@ import type {
   RecordExpenseInput,
   RecordOtherIncomeInput,
   RecordSettlementInput,
+  SyncSheetsInput,
+  SyncSheetsResult,
   UpdateGuestMealInput,
   UpdateMemberInput,
+  UpdateSettingsInput,
 } from './repository';
 
 export class SupabaseMessRepository implements MessRepository {
@@ -41,6 +45,21 @@ export class SupabaseMessRepository implements MessRepository {
   async getSettings(): Promise<MessSettings> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.from('mess_settings').select('*').eq('id', 1).single();
+    if (error) throw new Error(error.message);
+    return data as MessSettings;
+  }
+
+  async updateSettings(input: UpdateSettingsInput): Promise<MessSettings> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_update_mess_settings', {
+      p_mess_name: input.mess_name,
+      p_breakfast_units_milli: input.breakfast_units_milli,
+      p_lunch_units_milli: input.lunch_units_milli,
+      p_dinner_units_milli: input.dinner_units_milli,
+      p_default_household_rule: input.default_household_rule,
+      p_member_self_meal_edit: input.member_self_meal_edit,
+      p_google_sheet_id: input.google_sheet_id ?? null,
+    });
     if (error) throw new Error(error.message);
     return data as MessSettings;
   }
@@ -605,5 +624,58 @@ export class SupabaseMessRepository implements MessRepository {
       .limit(limit);
     if (error) throw new Error(error.message);
     return (data ?? []) as AuditLog[];
+  }
+
+  async listSheetsSyncLogs(limit = 30): Promise<SheetsSyncLog[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('sheets_sync_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as SheetsSyncLog[];
+  }
+
+  async syncMonthToSheets(input: SyncSheetsInput): Promise<SyncSheetsResult> {
+    const supabase = getSupabaseClient();
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      return { status: 'failed', message: 'Authentication session required for Google Sheets sync.' };
+    }
+
+    try {
+      const resp = await fetch('/api/sheets-sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(input),
+      });
+      const json = (await resp.json()) as {
+        status?: SyncSheetsResult['status'];
+        message?: string;
+        error?: string;
+        tabsUpdated?: string[];
+      };
+      if (!resp.ok || json.status === 'failed') {
+        return {
+          status: 'failed',
+          message: json.error ?? json.message ?? `Sync failed (${resp.status})`,
+        };
+      }
+      return {
+        status: json.status ?? 'success',
+        message: json.message ?? 'Synced to Google Sheets successfully.',
+        tabsUpdated: json.tabsUpdated,
+      };
+    } catch (err) {
+      return {
+        status: 'failed',
+        message: err instanceof Error ? err.message : 'Network error calling /api/sheets-sync.',
+      };
+    }
   }
 }

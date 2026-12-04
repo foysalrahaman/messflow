@@ -19,6 +19,7 @@ import type {
   PaymentSource,
   ReimbursementPayout,
   SettlementTransaction,
+  SheetsSyncLog,
 } from '@/types/domain';
 
 export interface CreateMemberInput {
@@ -157,9 +158,33 @@ export interface PayReimbursementInput {
   reference_note?: string | null;
 }
 
+export interface UpdateSettingsInput {
+  mess_name: string;
+  breakfast_units_milli: number;
+  lunch_units_milli: number;
+  dinner_units_milli: number;
+  default_household_rule: 'equal_active' | 'meal_proportional';
+  member_self_meal_edit: boolean;
+  google_sheet_id?: string | null;
+}
+
+export interface SyncSheetsInput {
+  monthId: string;
+  spreadsheetId: string;
+  payloadHash: string;
+  tabs: Array<{ title: string; rows: string[][] }>;
+}
+
+export interface SyncSheetsResult {
+  status: 'success' | 'failed' | 'skipped_duplicate';
+  message: string;
+  tabsUpdated?: string[];
+}
+
 export interface MessRepository {
   readonly mode: 'supabase' | 'local';
   getSettings(): Promise<MessSettings>;
+  updateSettings(input: UpdateSettingsInput, actorMemberId: string): Promise<MessSettings>;
   listMembers(): Promise<Member[]>;
   getMemberById(memberId: string): Promise<Member | null>;
   createMember(input: CreateMemberInput, actorMemberId: string): Promise<Member>;
@@ -211,4 +236,6 @@ export interface MessRepository {
   recordSettlement(input: RecordSettlementInput, actorMemberId: string): Promise<SettlementTransaction>;
   getMemberHistory(memberId: string): Promise<MemberHistoryBundle>;
   listAuditLogs(limit?: number): Promise<AuditLog[]>;
+  listSheetsSyncLogs(limit?: number): Promise<SheetsSyncLog[]>;
+  syncMonthToSheets(input: SyncSheetsInput, actorMemberId: string): Promise<SyncSheetsResult>;
 }

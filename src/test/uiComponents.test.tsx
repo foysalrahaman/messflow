@@ -22,9 +22,9 @@ describe('Reusable UI Component Library & Screen Designs', () => {
     const repo = new LocalMessRepository(createInitialLocalDb(), false);
 
     const routes: Array<[string, RegExp]> = [
-      ['/reports', /Member Statement Breakdown/i],
+      ['/reports', /Reports & Google Sheets Sync/i],
       ['/settlements', /Member Owes the Central Fund/i],
-      ['/history', /November 2026/i],
+      ['/history', /Tracked Months/i],
       ['/settings', /Default Household Expense Allocation Rule/i],
     ];
 
