@@ -165,6 +165,7 @@ export interface UpdateSettingsInput {
   dinner_units_milli: number;
   default_household_rule: 'equal_active' | 'meal_proportional';
   member_self_meal_edit: boolean;
+  target_meal_rate_paisa?: number | null;
   google_sheet_id?: string | null;
 }
 

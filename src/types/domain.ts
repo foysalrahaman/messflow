@@ -22,6 +22,7 @@ export interface MessSettings {
   default_household_rule: 'equal_active' | 'meal_proportional';
   member_self_meal_edit: boolean;
   daily_meal_cutoff_time: string | null;
+  target_meal_rate_paisa?: number | null;
   google_sheet_id: string | null;
   updated_at: string;
 }

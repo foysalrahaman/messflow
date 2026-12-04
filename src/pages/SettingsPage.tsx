@@ -26,6 +26,7 @@ export function SettingsPage() {
   const [dWeight, setDWeight] = useState('1.0');
   const [hhRule, setHhRule] = useState<'equal_active' | 'meal_proportional'>('equal_active');
   const [selfEdit, setSelfEdit] = useState(true);
+  const [targetRate, setTargetRate] = useState('');
   const [sheetId, setSheetId] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -53,6 +54,7 @@ export function SettingsPage() {
     setDWeight(String(s.dinner_units_milli / 1000));
     setHhRule(s.default_household_rule);
     setSelfEdit(s.member_self_meal_edit);
+    setTargetRate(s.target_meal_rate_paisa ? (s.target_meal_rate_paisa / 100).toFixed(2) : '');
     setSheetId(s.google_sheet_id ?? '');
   }, [settingsQuery.data]);
 
@@ -69,6 +71,9 @@ export function SettingsPage() {
           dinner_units_milli: Math.round(Number.parseFloat(dWeight) * 1000),
           default_household_rule: hhRule,
           member_self_meal_edit: selfEdit,
+          target_meal_rate_paisa: targetRate.trim()
+            ? Math.round(Number.parseFloat(targetRate) * 100)
+            : null,
           google_sheet_id: sheetId || null,
         },
         currentMember.id,
@@ -177,6 +182,23 @@ export function SettingsPage() {
               <option value="equal_active">Equal Split Across Active Members</option>
               <option value="meal_proportional">Proportional to Meal Units</option>
             </select>
+          </FieldLabel>
+
+          <FieldLabel
+            htmlFor="set-target-rate"
+            label="Target Meal Rate (BDT / Meal)"
+            hint="Optional monthly goal (e.g., 30.00). Dashboard turns red if Live Mill Rate exceeds this target."
+          >
+            <input
+              id="set-target-rate"
+              type="number"
+              step="0.5"
+              min="0"
+              value={targetRate}
+              onChange={(e) => setTargetRate(e.target.value)}
+              placeholder="e.g., 30.00 (leave empty for no limit)"
+              className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:max-w-xs"
+            />
           </FieldLabel>
 
           <label className="flex items-center gap-2 text-sm text-slate-700">

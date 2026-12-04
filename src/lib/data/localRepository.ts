@@ -129,6 +129,7 @@ export function createInitialLocalDb(): LocalDbState {
       default_household_rule: 'equal_active',
       member_self_meal_edit: true,
       daily_meal_cutoff_time: null,
+      target_meal_rate_paisa: null,
       google_sheet_id: null,
       updated_at: ts,
     },
@@ -334,6 +335,10 @@ export class LocalMessRepository implements MessRepository {
       dinner_units_milli: dUnits,
       default_household_rule: input.default_household_rule,
       member_self_meal_edit: input.member_self_meal_edit,
+      target_meal_rate_paisa:
+        input.target_meal_rate_paisa === undefined
+          ? next.settings.target_meal_rate_paisa ?? null
+          : input.target_meal_rate_paisa,
       google_sheet_id: input.google_sheet_id?.trim() || null,
       updated_at: ts,
     };

@@ -59,6 +59,7 @@ export class SupabaseMessRepository implements MessRepository {
       p_default_household_rule: input.default_household_rule,
       p_member_self_meal_edit: input.member_self_meal_edit,
       p_google_sheet_id: input.google_sheet_id ?? null,
+      p_target_meal_rate_paisa: input.target_meal_rate_paisa ?? null,
     });
     if (error) throw new Error(error.message);
     return data as MessSettings;

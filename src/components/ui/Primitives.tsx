@@ -126,7 +126,7 @@ export function PageHeader({
   );
 }
 
-export type StatTone = 'default' | 'blue' | 'lavender' | 'mint' | 'peach';
+export type StatTone = 'default' | 'blue' | 'lavender' | 'mint' | 'peach' | 'rose';
 
 export function StatCard({
   label,
@@ -154,6 +154,7 @@ export function StatCard({
     lavender: 'border-violet-200/60 bg-gradient-to-br from-[#e3d7ff] via-[#ece3ff] to-[#f6f1ff]',
     mint: 'border-emerald-200/60 bg-gradient-to-br from-[#c9f3d8] via-[#ddf9e7] to-[#effdf4]',
     peach: 'border-orange-200/60 bg-gradient-to-br from-[#fde5d8] via-[#feefe7] to-[#fff7f3]',
+    rose: 'border-rose-300 bg-gradient-to-br from-[#ffdce1] via-[#ffecef] to-[#fff6f7]',
   };
   const orbColors: Record<StatTone, string> = {
     default: 'hidden',
@@ -161,6 +162,7 @@ export function StatCard({
     lavender: 'bg-violet-400/20',
     mint: 'bg-emerald-400/20',
     peach: 'bg-orange-400/15',
+    rose: 'bg-rose-400/20',
   };
 
   return (

@@ -500,7 +500,8 @@ describe('Phase 09 — Complete QA, Security & Reliability Suite', () => {
     }
 
     // Verify Phase 09 SQL hardening exists in 0009
-    const m0009 = fs.readFileSync(migrationFiles[migrationFiles.length - 1], 'utf8');
+    const m0009Path = migrationFiles.find((f) => f.includes('0009_phase9_audit_hardening.sql'))!;
+    const m0009 = fs.readFileSync(m0009Path, 'utf8');
     expect(m0009).toContain('tmp_food_alloc');
     expect(m0009).toContain('v_other_active_admins = 0');
     expect(m0009).toContain('v_remaining_credits < v_paid_reimb');

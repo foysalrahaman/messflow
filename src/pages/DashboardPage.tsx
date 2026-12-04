@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -56,6 +56,9 @@ export function DashboardPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const queryClient = useQueryClient();
+  const [editingTarget, setEditingTarget] = useState(false);
+  const [targetInput, setTargetInput] = useState('');
 
   const monthQuery = useQuery({
     queryKey: ['month-data', activeMonthId],
@@ -80,6 +83,31 @@ export function DashboardPage({
 
   const data = monthQuery.data;
   const householdRule = settingsQuery.data?.default_household_rule ?? 'equal_active';
+  const targetRatePaisa = settingsQuery.data?.target_meal_rate_paisa ?? null;
+
+  const targetMutation = useMutation({
+    mutationFn: async (nextTargetPaisa: number | null) => {
+      if (!currentMember || !settingsQuery.data) return;
+      const s = settingsQuery.data;
+      return repository.updateSettings(
+        {
+          mess_name: s.mess_name,
+          breakfast_units_milli: s.breakfast_units_milli,
+          lunch_units_milli: s.lunch_units_milli,
+          dinner_units_milli: s.dinner_units_milli,
+          default_household_rule: s.default_household_rule,
+          member_self_meal_edit: s.member_self_meal_edit,
+          target_meal_rate_paisa: nextTargetPaisa,
+          google_sheet_id: s.google_sheet_id,
+        },
+        currentMember.id,
+      );
+    },
+    onSuccess: async () => {
+      setEditingTarget(false);
+      await queryClient.invalidateQueries({ queryKey: ['mess-settings'] });
+    },
+  });
 
   const report = useMemo(() => {
     if (!data) return null;
@@ -345,25 +373,112 @@ export function DashboardPage({
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
             <div className="xl:col-span-7">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <StatCard
-                  tone="blue"
-                  label="Live Mill Rate"
-                  value={formatBdt(report.liveMillRatePaisa)}
-                  delta={
-                    report.hasZeroMeals
-                      ? 'No meals yet'
-                      : millRateDeltaText ?? `${formatMealUnits(report.totalMealUnitsMilli)} meals`
-                  }
-                  deltaTone={
-                    report.hasZeroMeals
-                      ? 'slate'
-                      : priorTrend && report.liveMillRatePaisa > priorTrend.millRatePaisa
-                        ? 'amber'
-                        : 'emerald'
-                  }
-                  hint={`${formatBdt(report.eligibleFoodExpensePaisa)} food ÷ ${formatMealUnits(report.totalMealUnitsMilli)} units`}
-                  icon={<TrendingUp className="h-4 w-4 text-blue-600" />}
-                />
+                {(() => {
+                  const isOverTarget = Boolean(
+                    targetRatePaisa && !report.hasZeroMeals && report.liveMillRatePaisa > targetRatePaisa,
+                  );
+                  const isOnTarget = Boolean(
+                    targetRatePaisa && !report.hasZeroMeals && report.liveMillRatePaisa <= targetRatePaisa,
+                  );
+                  return (
+                    <div className="space-y-2">
+                      <StatCard
+                        tone={isOverTarget ? 'rose' : 'blue'}
+                        label="Live Mill Rate"
+                        value={formatBdt(report.liveMillRatePaisa)}
+                        delta={
+                          report.hasZeroMeals
+                            ? 'No meals yet'
+                            : isOverTarget
+                              ? `Over Target (${formatBdt(targetRatePaisa!)})`
+                              : isOnTarget
+                                ? `On Target (${formatBdt(targetRatePaisa!)})`
+                                : millRateDeltaText ?? `${formatMealUnits(report.totalMealUnitsMilli)} meals`
+                        }
+                        deltaTone={
+                          report.hasZeroMeals
+                            ? 'slate'
+                            : isOverTarget
+                              ? 'rose'
+                              : isOnTarget
+                                ? 'emerald'
+                                : priorTrend && report.liveMillRatePaisa > priorTrend.millRatePaisa
+                                  ? 'amber'
+                                  : 'emerald'
+                        }
+                        hint={`${formatBdt(report.eligibleFoodExpensePaisa)} food ÷ ${formatMealUnits(report.totalMealUnitsMilli)} units`}
+                        icon={
+                          <TrendingUp
+                            className={`h-4 w-4 ${isOverTarget ? 'text-rose-600' : 'text-blue-600'}`}
+                          />
+                        }
+                      />
+                      {currentMember?.role === 'admin' && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                          {!editingTarget ? (
+                            <>
+                              <span className="text-slate-500">
+                                {targetRatePaisa
+                                  ? `Goal: ${formatBdt(targetRatePaisa)}/meal`
+                                  : 'No meal rate goal set'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTargetInput(
+                                    targetRatePaisa ? (targetRatePaisa / 100).toFixed(0) : '30',
+                                  );
+                                  setEditingTarget(true);
+                                }}
+                                className="font-semibold text-violet-700 hover:underline"
+                              >
+                                {targetRatePaisa ? 'Change Target' : 'Set Target'}
+                              </button>
+                            </>
+                          ) : (
+                            <form
+                              className="flex w-full items-center gap-1.5"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const parsed = Number.parseFloat(targetInput);
+                                targetMutation.mutate(
+                                  Number.isFinite(parsed) && parsed > 0
+                                    ? Math.round(parsed * 100)
+                                    : null,
+                                );
+                              }}
+                            >
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                value={targetInput}
+                                onChange={(e) => setTargetInput(e.target.value)}
+                                placeholder="30"
+                                aria-label="Meal rate target BDT"
+                                className="font-mono-num w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                              />
+                              <button
+                                type="submit"
+                                disabled={targetMutation.isPending}
+                                className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-700"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingTarget(false)}
+                                className="rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100"
+                              >
+                                Cancel
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 <StatCard
                   tone="lavender"
                   label="Monthly Deposits"
