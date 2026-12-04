@@ -1,12 +1,13 @@
 # MESSFLOW — Mess Management & Financial Accounting Platform
 
-Production-grade Mess Management and Multi-Ledger Accounting application for shared apartments.
+Production-grade Mess Management and Multi-Ledger Financial Accounting web platform for shared apartments (**Sabbir, Niyam, Mariful, and Arafat**).
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query, React Hook Form + Zod
-- **Backend & Database:** Supabase (PostgreSQL, Auth, Row Level Security, Atomic SQL RPCs, Migrations)
-- **Testing:** Vitest + Testing Library
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query, React Hook Form + Zod, Recharts
+- **Backend & Database:** Supabase (PostgreSQL, Auth, Row Level Security, Atomic `SECURITY DEFINER` SQL RPCs, Migrations `0001`–`0009`)
+- **Reporting Export API:** Vercel Serverless Node Function (`api/sheets-sync.ts`)
+- **Testing:** Vitest + React Testing Library (`12` suites / `45` tests)
 
 ## Initial Setup
 
@@ -15,27 +16,36 @@ Production-grade Mess Management and Multi-Ledger Accounting application for sha
    npm install
    ```
 
-3. Configure environment variables (`development`, `staging`, `production`):
+2. Configure environment variables (`development`, `staging`, `production`):
    ```bash
    cp .env.development.example .env.local
    ```
-   See [ENVIRONMENTS.md](docs/ENVIRONMENTS.md) for staging/production setup and secret-isolation rules.
+   See [ENVIRONMENT_VARIABLES_GUIDE.md](docs/ENVIRONMENT_VARIABLES_GUIDE.md) and [ENVIRONMENTS.md](docs/ENVIRONMENTS.md) for secret-isolation rules.
 
-4. Apply Supabase SQL migrations in order (`supabase/migrations/`):
-   - `0001_initial_schema.sql`
-   - `0002_rls_and_security.sql`
-   - `0003_seed_initial_data.sql`
-   - `0004_phase4_operations_and_accounting.sql`
+3. Apply Supabase SQL migrations in order (`supabase/migrations/0001` through `0009`):
+   See [DATABASE_SETUP_GUIDE.md](docs/DATABASE_SETUP_GUIDE.md) for ordered SQL setup, RLS verification, and user profile linking.
 
-5. Run locally:
+4. Run locally:
    ```bash
    npm run dev
    ```
 
-6. Verify types, build, and automated tests:
+5. Verify types, build, and automated tests:
    ```bash
    npm run typecheck
    npm run test
    npm run build
    npm run build:staging
    ```
+
+## Handover Documentation (`docs/`)
+
+- **Database Setup:** [DATABASE_SETUP_GUIDE.md](docs/DATABASE_SETUP_GUIDE.md)
+- **Environment Variables:** [ENVIRONMENT_VARIABLES_GUIDE.md](docs/ENVIRONMENT_VARIABLES_GUIDE.md)
+- **Google Sheets Setup:** [GOOGLE_SHEETS_SETUP_GUIDE.md](docs/GOOGLE_SHEETS_SETUP_GUIDE.md)
+- **User Manual:** [USER_MANUAL.md](docs/USER_MANUAL.md)
+- **Backup & Recovery Guide:** [BACKUP_AND_RECOVERY_GUIDE.md](docs/BACKUP_AND_RECOVERY_GUIDE.md)
+- **QA & Test Report:** [TEST_REPORT.md](docs/TEST_REPORT.md)
+- **Security Audit:** [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)
+- **Accounting Verification:** [ACCOUNTING_VERIFICATION.md](docs/ACCOUNTING_VERIFICATION.md)
+- **Deployment Report & Status:** [DEPLOYMENT_REPORT.md](docs/DEPLOYMENT_REPORT.md)
