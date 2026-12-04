@@ -1853,6 +1853,7 @@ export class LocalMessRepository implements MessRepository {
       throw new Error('Notice title and message are required.');
     }
     const next = structuredClone(this.state);
+    const ts = nowIso();
     const notice: MessNotice = {
       id: makeUuid(),
       title: input.title.trim(),
@@ -1860,8 +1861,9 @@ export class LocalMessRepository implements MessRepository {
       target_member_id: input.target_member_id ?? null,
       created_by: actor.id,
       read_by_member_ids: [actor.id],
+      read_at_by_member: { [actor.id]: ts },
       replies: [],
-      created_at: nowIso(),
+      created_at: ts,
     };
     next.notices = [notice, ...(next.notices ?? [])];
     this.save(next);
@@ -1873,14 +1875,19 @@ export class LocalMessRepository implements MessRepository {
     const notices = [...(next.notices ?? [])];
     const idx = notices.findIndex((n) => n.id === noticeId);
     if (idx === -1) return;
-    if (!notices[idx].read_by_member_ids.includes(memberId)) {
-      notices[idx] = {
-        ...notices[idx],
-        read_by_member_ids: [...notices[idx].read_by_member_ids, memberId],
-      };
-      next.notices = notices;
-      this.save(next);
-    }
+    const ts = nowIso();
+    const readSet = new Set(notices[idx].read_by_member_ids);
+    readSet.add(memberId);
+    notices[idx] = {
+      ...notices[idx],
+      read_by_member_ids: Array.from(readSet),
+      read_at_by_member: {
+        ...(notices[idx].read_at_by_member ?? {}),
+        [memberId]: ts,
+      },
+    };
+    next.notices = notices;
+    this.save(next);
   }
 
   async replyToNotice(noticeId: string, message: string, memberId: string): Promise<MessNotice> {
@@ -1890,10 +1897,14 @@ export class LocalMessRepository implements MessRepository {
     const notices = [...(next.notices ?? [])];
     const idx = notices.findIndex((n) => n.id === noticeId);
     if (idx === -1) throw new Error('Notice not found.');
-    // Reset read_by_member_ids to only the replier so everyone else gets notified of the new reply
+    const ts = nowIso();
     notices[idx] = {
       ...notices[idx],
       read_by_member_ids: [actor.id],
+      read_at_by_member: {
+        ...(notices[idx].read_at_by_member ?? {}),
+        [actor.id]: ts,
+      },
       replies: [
         ...notices[idx].replies,
         {
@@ -1901,7 +1912,7 @@ export class LocalMessRepository implements MessRepository {
           member_id: actor.id,
           member_name: actor.display_name,
           message: message.trim(),
-          created_at: nowIso(),
+          created_at: ts,
         },
       ],
     };

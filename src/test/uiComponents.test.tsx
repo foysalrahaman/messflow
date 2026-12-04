@@ -10,8 +10,7 @@ describe('Reusable UI Component Library & Screen Designs', () => {
     const repo = new LocalMessRepository(createInitialLocalDb(), false);
     render(<MessflowApp injectedRepository={repo} initialEntries={['/dashboard']} />);
 
-    expect(await screen.findByText(/DEMO DATA · Preview Only/i)).toBeInTheDocument();
-    expect(screen.getByText(/Live Mill Rate:/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Live Mill Rate:/i)).toBeInTheDocument();
 
     const collapseBtn = screen.getByRole('button', { name: 'Collapse sidebar' });
     fireEvent.click(collapseBtn);

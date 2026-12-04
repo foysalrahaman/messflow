@@ -56,7 +56,7 @@ export function AppShell({
   onChangeMonth,
   members,
   liveMillRatePaisa = 10000,
-  isDemoPreview = true,
+  isDemoPreview: _isDemoPreview = true,
   children,
 }: {
   activeMonthId: string;
@@ -108,9 +108,29 @@ export function AppShell({
     );
   }, [noticesQuery.data, currentMember]);
 
+  const getNoticeUnreadForMember = (
+    notice: (typeof visibleNotices)[number],
+    memberId: string,
+  ): number => {
+    const lastRead = notice.read_at_by_member?.[memberId];
+    let count = 0;
+    if (notice.created_by !== memberId && (!lastRead || lastRead < notice.created_at)) {
+      count += 1;
+    }
+    for (const r of notice.replies) {
+      if (r.member_id !== memberId && (!lastRead || r.created_at > lastRead)) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
   const unreadNoticesCount = useMemo(() => {
     if (!currentMember) return 0;
-    return visibleNotices.filter((n) => !n.read_by_member_ids.includes(currentMember.id)).length;
+    return visibleNotices.reduce(
+      (sum, n) => sum + getNoticeUnreadForMember(n, currentMember.id),
+      0,
+    );
   }, [visibleNotices, currentMember]);
 
   const totalBadgeCount = unreadNoticesCount + upcomingBills.length;
@@ -329,14 +349,20 @@ export function AppShell({
               </span>
             </div>
 
-            {isDemoPreview && (
-              <Badge tone="amber">DEMO DATA · Preview Only</Badge>
-            )}
-
             <button
               type="button"
               aria-label="Notifications"
-              onClick={() => setNotifOpen(true)}
+              onClick={() => {
+                setNotifOpen(true);
+                if (currentMember?.role === 'admin') {
+                  for (const n of visibleNotices) {
+                    if (getNoticeUnreadForMember(n, currentMember.id) > 0) {
+                      void repository.markNoticeRead(n.id, currentMember.id);
+                    }
+                  }
+                  void queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                }
+              }}
               className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
             >
               <Bell className="h-4 w-4" />
@@ -348,12 +374,6 @@ export function AppShell({
             </button>
           </div>
         </header>
-
-        {isDemoPreview && (
-          <div className="border-b border-amber-200 bg-amber-50/80 px-4 py-1.5 text-center text-[11px] font-medium text-amber-900 print:hidden">
-            UI/UX Design Preview — Using realistic sample data for Sabbir, Niyam, Mariful & Arafat. No live database records are connected or modified.
-          </div>
-        )}
 
         {/* Print-Only Statement Header */}
         <div className="hidden border-b border-slate-300 pb-3 mb-4 items-center justify-between print:flex">

@@ -267,6 +267,7 @@ export interface MessNotice {
   target_member_id: string | null;
   created_by: string;
   read_by_member_ids: string[];
+  read_at_by_member?: Record<string, string>;
   replies: NoticeReply[];
   created_at: string;
 }
