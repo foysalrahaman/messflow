@@ -32,8 +32,8 @@ export function SettingsPage() {
   const [tab, setTab] = useState<'rules' | 'bills' | 'sheets' | 'audit'>('rules');
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
-  const [billDueDay, setBillDueDay] = useState('5');
   const currentMonthId = new Date().toISOString().slice(0, 7);
+  const [billDueDate, setBillDueDate] = useState(`${currentMonthId}-10`);
   const [messName, setMessName] = useState('MESSFLOW');
   const [bWeight, setBWeight] = useState('1.0');
   const [lWeight, setLWeight] = useState('1.0');
@@ -308,18 +308,36 @@ export function SettingsPage() {
               if (!currentMember || !billTitle.trim() || !billAmount.trim()) return;
               const paisa = Math.round(Number.parseFloat(billAmount) * 100);
               if (!Number.isFinite(paisa) || paisa <= 0) return;
+              const parsedDay = Number.parseInt(billDueDate.slice(8, 10), 10) || 10;
               await repository.saveRecurringBill(
                 {
                   title: billTitle.trim(),
                   amount_paisa: paisa,
-                  due_day: Number.parseInt(billDueDay, 10) || 1,
+                  due_day: parsedDay,
                   is_active: true,
+                },
+                currentMember.id,
+              );
+              const perMember = activeMembers.length > 0 ? paisa / activeMembers.length : paisa;
+              const formattedLastDate = new Date(`${billDueDate}T00:00:00`).toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              });
+              await repository.createNotice(
+                {
+                  title: `New Bill: ${billTitle.trim()} (৳${(paisa / 100).toFixed(2)})`,
+                  body: `Last Date: ${formattedLastDate}. Per member share: ৳${(perMember / 100).toFixed(2)}. Please pay on or before ${formattedLastDate}.`,
+                  target_member_id: null,
                 },
                 currentMember.id,
               );
               setBillTitle('');
               setBillAmount('');
-              await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['recurring-bills'] }),
+                queryClient.invalidateQueries({ queryKey: ['mess-notices'] }),
+              ]);
             }}
           >
             <FieldLabel htmlFor="bill-title" label="Bill Name">
@@ -342,14 +360,12 @@ export function SettingsPage() {
                 className="font-mono-num w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
               />
             </FieldLabel>
-            <FieldLabel htmlFor="bill-day" label="Last Due Day (1–31)">
+            <FieldLabel htmlFor="bill-day" label="Last Date">
               <input
                 id="bill-day"
-                type="number"
-                min="1"
-                max="31"
-                value={billDueDay}
-                onChange={(e) => setBillDueDay(e.target.value)}
+                type="date"
+                value={billDueDate}
+                onChange={(e) => setBillDueDate(e.target.value)}
                 className="font-mono-num w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
               />
             </FieldLabel>
@@ -372,7 +388,23 @@ export function SettingsPage() {
                 align: 'right',
                 render: (b) => <span className="font-mono-num">৳{(b.amount_paisa / 100).toFixed(2)}</span>,
               },
-              { key: 'day', header: 'Due Day', render: (b) => <Badge tone="indigo">Day {b.due_day}</Badge> },
+              {
+                key: 'day',
+                header: 'Last Date',
+                render: (b) => {
+                  const dt = new Date(
+                    `${currentMonthId}-${String(b.due_day).padStart(2, '0')}T00:00:00`,
+                  );
+                  const label = Number.isNaN(dt.getTime())
+                    ? `Day ${b.due_day}`
+                    : dt.toLocaleDateString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      });
+                  return <Badge tone="indigo">{label}</Badge>;
+                },
+              },
               {
                 key: 'del',
                 header: '',

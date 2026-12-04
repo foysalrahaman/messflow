@@ -462,6 +462,101 @@ export function MealsPage({
                         </button>
                       ))}
                     </div>
+
+                    {(() => {
+                      const memberDayGuests = selectedDayGuests.filter(
+                        (g) => g.host_member_id === member.id,
+                      );
+                      if (memberDayGuests.length === 0) return null;
+                      return (
+                        <div className="mt-3 space-y-2 rounded-xl border border-[#DFCFFF] bg-[#F3EAFF]/55 p-2.5">
+                          <p className="text-[11px] font-bold text-[#762BFF]">
+                            Guest Meals under {member.display_name}
+                          </p>
+                          {memberDayGuests.map((g) => {
+                            const isHalf = g.units_milli === 500;
+                            const isFull = g.units_milli === 1000;
+                            return (
+                              <div
+                                key={g.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs shadow-2xs ring-1 ring-[#E5EAF3]"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-bold text-[#17213A]">{g.guest_name}</span>
+                                  <span className="ml-1.5 rounded bg-[#EDE2FF] px-1.5 py-0.5 text-[10px] font-semibold capitalize text-[#762BFF]">
+                                    {g.meal_slot}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={!editable || isSaving}
+                                    onClick={async () => {
+                                      if (!currentMember) return;
+                                      await repository.updateGuestMeal(
+                                        {
+                                          id: g.id,
+                                          host_member_id: g.host_member_id,
+                                          guest_name: g.guest_name,
+                                          meal_date: g.meal_date,
+                                          meal_slot: g.meal_slot,
+                                          units_milli: 1000,
+                                          notes: g.notes,
+                                          reason: 'Set Full Meal',
+                                        },
+                                        currentMember.id,
+                                      );
+                                      await queryClient.invalidateQueries({
+                                        queryKey: ['month-data', activeMonthId],
+                                      });
+                                    }}
+                                    className={cn(
+                                      'rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors',
+                                      isFull
+                                        ? 'bg-[#762BFF] text-white'
+                                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
+                                    )}
+                                  >
+                                    Full (1.0)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!editable || isSaving}
+                                    onClick={async () => {
+                                      if (!currentMember) return;
+                                      await repository.updateGuestMeal(
+                                        {
+                                          id: g.id,
+                                          host_member_id: g.host_member_id,
+                                          guest_name: g.guest_name,
+                                          meal_date: g.meal_date,
+                                          meal_slot: g.meal_slot,
+                                          units_milli: 500,
+                                          notes: g.notes,
+                                          reason: 'Set Half Meal',
+                                        },
+                                        currentMember.id,
+                                      );
+                                      await queryClient.invalidateQueries({
+                                        queryKey: ['month-data', activeMonthId],
+                                      });
+                                    }}
+                                    className={cn(
+                                      'rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors',
+                                      isHalf
+                                        ? 'bg-[#762BFF] text-white'
+                                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
+                                    )}
+                                  >
+                                    Half (0.5)
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </Card>
                 );
               })}

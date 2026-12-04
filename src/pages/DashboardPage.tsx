@@ -72,6 +72,7 @@ export function DashboardPage({
   const [depError, setDepError] = useState<string | null>(null);
   const [monthWelcomeOpen, setMonthWelcomeOpen] = useState(false);
   const [welcomeTargetInput, setWelcomeTargetInput] = useState('');
+  const [analyticsMemberId, setAnalyticsMemberId] = useState<string>('');
   const prevMonthRef = useRef(activeMonthId);
 
   const depositMutation = useMutation({
@@ -790,6 +791,95 @@ export function DashboardPage({
               ))}
             </div>
           </Card>
+
+          {/* Row 2.5: Individual Member Meal Analytics Chart */}
+          {(() => {
+            const targetId = analyticsMemberId || currentMember?.id || members[0]?.id || '';
+            const targetMember = members.find((m) => m.id === targetId);
+            const targetRow = report.memberSummaries.find((m) => m.memberId === targetId);
+            const memberMeals = (data?.mealEntries ?? []).filter(
+              (e) => e.member_id === targetId && e.is_active,
+            );
+            const memberGuests = (data?.guestMealEntries ?? []).filter(
+              (g) => g.host_member_id === targetId && !g.is_voided,
+            );
+
+            const daysInMonth = new Date(
+              Number(activeMonthId.slice(0, 4)),
+              Number(activeMonthId.slice(5, 7)),
+              0,
+            ).getDate();
+
+            const dailySeries = Array.from({ length: daysInMonth }, (_, idx) => {
+              const day = idx + 1;
+              const dateStr = `${activeMonthId}-${String(day).padStart(2, '0')}`;
+              const regMilli = memberMeals
+                .filter((e) => e.meal_date === dateStr)
+                .reduce((s, e) => s + e.units_milli, 0);
+              const gstMilli = memberGuests
+                .filter((g) => g.meal_date === dateStr)
+                .reduce((s, g) => s + g.units_milli, 0);
+              return { day, dateStr, totalUnits: (regMilli + gstMilli) / 1000 };
+            });
+
+            const maxUnits = Math.max(3, ...dailySeries.map((d) => d.totalUnits));
+            const totalUnits = (targetRow?.totalMealUnitsMilli ?? 0) / 1000;
+            const estMealCost = targetRow?.foodLiabilityPaisa ?? 0;
+
+            return (
+              <Card className="p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#17213A]">
+                      {targetMember?.display_name ?? 'Member'}&apos;s Meal Analytics ({activeMonthId})
+                    </h2>
+                    <p className="text-xs text-[#71819F]">
+                      Total: <strong className="font-mono-num text-[#17213A]">{totalUnits.toFixed(1)}</strong> units ·
+                      Est. Meal Cost: <strong className="font-mono-num text-[#762BFF]">{formatBdt(estMealCost)}</strong>
+                    </p>
+                  </div>
+
+                  <select
+                    aria-label="Select member for meal analytics"
+                    value={targetId}
+                    onChange={(e) => setAnalyticsMemberId(e.target.value)}
+                    className="rounded-xl border border-[#E5EAF3] bg-white px-3 py-1.5 text-xs font-semibold text-[#17213A]"
+                  >
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name} {m.id === currentMember?.id ? '(You)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex h-28 items-end gap-1 rounded-2xl border border-[#E5EAF3] bg-[#F3F5FB]/60 px-3 pt-4 pb-2">
+                  {dailySeries.map((d) => {
+                    const heightPct = d.totalUnits > 0 ? Math.max(12, Math.round((d.totalUnits / maxUnits) * 100)) : 6;
+                    return (
+                      <div
+                        key={d.dateStr}
+                        title={`${d.dateStr}: ${d.totalUnits.toFixed(1)} meals`}
+                        className="group flex flex-1 flex-col items-center justify-end gap-1 h-full"
+                      >
+                        <div
+                          style={{ height: `${heightPct}%` }}
+                          className={`w-full rounded-t-md transition-all ${
+                            d.totalUnits > 0
+                              ? 'bg-[#762BFF] group-hover:bg-[#5B21B6]'
+                              : 'bg-[#EDE2FF]/70'
+                          }`}
+                        />
+                        {(d.day === 1 || d.day % 5 === 0 || d.day === daysInMonth) && (
+                          <span className="text-[9px] font-semibold text-[#71819F]">{d.day}</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            );
+          })()}
 
           {/* Row 3: Transactions & Member Balances */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

@@ -23,7 +23,7 @@ import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getMonthStartEnd } from '@/lib/calendar';
 import { normalizeAppError } from '@/lib/errors';
 import { formatMealUnits } from '@/lib/money';
-import type { GuestMealEntry, MealSlot, Member } from '@/types/domain';
+import type { GuestMealEntry, Member } from '@/types/domain';
 
 const guestFormSchema = z.object({
   guest_name: z.string().trim().min(1, 'Guest name or label is required'),
@@ -99,17 +99,6 @@ function GuestMealModal({
   });
 
   const selectedSlots = watch('slots');
-
-  const toggleSlotCheckbox = (slot: MealSlot) => {
-    if (editingEntry) {
-      setValue('slots', [slot]);
-      return;
-    }
-    const next = selectedSlots.includes(slot)
-      ? selectedSlots.filter((s) => s !== slot)
-      : [...selectedSlots, slot];
-    setValue('slots', next);
-  };
 
   const onSubmit = async (values: GuestFormValues) => {
     if (!currentMember) return;
@@ -229,38 +218,59 @@ function GuestMealModal({
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FieldLabel htmlFor="guest-slot-group" label="Meal Type(s)" required error={errors.slots?.message}>
-            <div id="guest-slot-group" className="flex gap-2">
-              {(['breakfast', 'lunch', 'dinner'] as const).map((slot) => {
-                const checked = selectedSlots.includes(slot);
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => toggleSlotCheckbox(slot)}
-                    className={`min-h-9 flex-1 rounded-lg border px-2 text-xs font-medium capitalize ${
-                      checked
-                        ? 'border-teal-600 bg-teal-50 text-teal-800'
-                        : 'border-slate-200 bg-white text-slate-600'
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                );
-              })}
-            </div>
-          </FieldLabel>
-
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-slate-700">Meal Portion (Full / Half)</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                { value: '1', label: 'Full Meal', desc: '1.0 unit per meal' },
+                { value: '0.5', label: 'Half Meal', desc: '0.5 unit per meal' },
+              ] as const
+            ).map((opt) => {
+              const active = watch('units') === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setValue('units', opt.value)}
+                  className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                    active
+                      ? 'border-[#762BFF] bg-[#EDE2FF]/70 text-[#17213A] ring-1 ring-[#762BFF]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="text-xs font-bold">{opt.label}</p>
+                  <p className="text-[11px] text-slate-500">{opt.desc}</p>
+                </button>
+              );
+            })}
+          </div>
           {!editingEntry && (
-            <FieldLabel htmlFor="guest-units-new" label="Units per Meal" required error={errors.units?.message}>
-              <input
-                id="guest-units-new"
-                {...register('units')}
-                placeholder="1"
-                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </FieldLabel>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] font-medium text-slate-500">Duration:</span>
+              <button
+                type="button"
+                onClick={() => setValue('slots', ['lunch'])}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  selectedSlots.length === 1
+                    ? 'bg-[#762BFF] text-white'
+                    : 'border border-slate-200 bg-white text-slate-600'
+                }`}
+              >
+                Single Meal (1 বেলা)
+              </button>
+              <button
+                type="button"
+                onClick={() => setValue('slots', ['breakfast', 'lunch', 'dinner'])}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  selectedSlots.length === 3
+                    ? 'bg-[#762BFF] text-white'
+                    : 'border border-slate-200 bg-white text-slate-600'
+                }`}
+              >
+                All Day (সারা দিন)
+              </button>
+            </div>
           )}
         </div>
 

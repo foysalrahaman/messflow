@@ -90,6 +90,29 @@ export function AppShell({
   const [noticeBody, setNoticeBody] = useState('');
   const [noticeTargetId, setNoticeTargetId] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [localReadMap, setLocalReadMap] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(`messflow_notice_read_${currentMember?.id ?? 'anon'}`);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const markNoticesReadLocally = (ids: string[]) => {
+    if (!currentMember || ids.length === 0) return;
+    const ts = new Date().toISOString();
+    setLocalReadMap((prev) => {
+      const next = { ...prev };
+      for (const id of ids) next[id] = ts;
+      try {
+        window.localStorage.setItem(`messflow_notice_read_${currentMember.id}`, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const billsQuery = useQuery({
     queryKey: ['recurring-bills'],
@@ -140,9 +163,14 @@ export function AppShell({
     notice: (typeof visibleNotices)[number],
     memberId: string,
   ): number => {
-    const lastRead = notice.read_at_by_member?.[memberId];
+    const lastRead = notice.read_at_by_member?.[memberId] ?? localReadMap[notice.id];
+    const isMarkedInArray = notice.read_by_member_ids.includes(memberId);
     let count = 0;
-    if (notice.created_by !== memberId && (!lastRead || lastRead < notice.created_at)) {
+    if (
+      notice.created_by !== memberId &&
+      !isMarkedInArray &&
+      (!lastRead || lastRead < notice.created_at)
+    ) {
       count += 1;
     }
     for (const r of notice.replies) {
@@ -429,12 +457,16 @@ export function AppShell({
               onClick={() => {
                 setNotifOpen(true);
                 if (currentMember?.role === 'admin') {
-                  for (const n of visibleNotices) {
-                    if (getNoticeUnreadForMember(n, currentMember.id) > 0) {
-                      void repository.markNoticeRead(n.id, currentMember.id);
+                  const unreadIds = visibleNotices
+                    .filter((n) => getNoticeUnreadForMember(n, currentMember.id) > 0)
+                    .map((n) => n.id);
+                  if (unreadIds.length > 0) {
+                    markNoticesReadLocally(unreadIds);
+                    for (const id of unreadIds) {
+                      void repository.markNoticeRead(id, currentMember.id);
                     }
+                    void queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
                   }
-                  void queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
                 }
               }}
               className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
@@ -636,15 +668,35 @@ export function AppShell({
           )}
 
           <div className="space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Messages &amp; Feedback
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Messages &amp; Feedback
+              </p>
+              {currentMember && unreadNoticesCount > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const unreadIds = visibleNotices
+                      .filter((n) => getNoticeUnreadForMember(n, currentMember.id) > 0)
+                      .map((n) => n.id);
+                    markNoticesReadLocally(unreadIds);
+                    await Promise.all(
+                      unreadIds.map((id) => repository.markNoticeRead(id, currentMember.id)),
+                    );
+                    await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                  }}
+                  className="rounded-lg bg-[#EDE2FF] px-2.5 py-1 text-[11px] font-bold text-[#762BFF] transition-colors hover:bg-[#DFCFFF]"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
             {visibleNotices.length === 0 ? (
               <p className="text-xs text-slate-500">No messages yet.</p>
             ) : (
               visibleNotices.map((n) => {
                 const isRead = currentMember
-                  ? n.read_by_member_ids.includes(currentMember.id)
+                  ? getNoticeUnreadForMember(n, currentMember.id) === 0
                   : true;
                 return (
                   <div
@@ -663,6 +715,7 @@ export function AppShell({
                         <button
                           type="button"
                           onClick={async () => {
+                            markNoticesReadLocally([n.id]);
                             await repository.markNoticeRead(n.id, currentMember.id);
                             await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
                           }}
@@ -684,17 +737,33 @@ export function AppShell({
                     )}
 
                     {currentMember && (
-                      <form
-                        className="flex gap-1.5 pt-1"
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const draft = (replyDrafts[n.id] ?? '').trim();
-                          if (!draft) return;
-                          await repository.replyToNotice(n.id, draft, currentMember.id);
-                          setReplyDrafts((prev) => ({ ...prev, [n.id]: '' }));
-                          await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
-                        }}
-                      >
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex flex-wrap gap-1">
+                          {['Got it 👍', 'Paid ✅', 'Will pay today 💸', 'Okay, noted'].map((quick) => (
+                            <button
+                              key={quick}
+                              type="button"
+                              onClick={async () => {
+                                await repository.replyToNotice(n.id, quick, currentMember.id);
+                                await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                              }}
+                              className="rounded-full border border-[#E5EAF3] bg-[#F3F5FB] px-2 py-0.5 text-[10px] font-semibold text-[#17213A] transition-colors hover:border-[#762BFF]/40 hover:bg-[#EDE2FF] hover:text-[#762BFF]"
+                            >
+                              {quick}
+                            </button>
+                          ))}
+                        </div>
+                        <form
+                          className="flex gap-1.5"
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const draft = (replyDrafts[n.id] ?? '').trim();
+                            if (!draft) return;
+                            await repository.replyToNotice(n.id, draft, currentMember.id);
+                            setReplyDrafts((prev) => ({ ...prev, [n.id]: '' }));
+                            await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                          }}
+                        >
                         <input
                           value={replyDrafts[n.id] ?? ''}
                           onChange={(e) =>
@@ -710,6 +779,7 @@ export function AppShell({
                           Reply
                         </button>
                       </form>
+                      </div>
                     )}
                   </div>
                 );
