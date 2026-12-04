@@ -22,8 +22,8 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-    primary: 'bg-teal-700 text-white hover:bg-teal-800 border-transparent shadow-xs',
-    secondary: 'bg-white text-slate-700 hover:bg-slate-50 border-slate-300 shadow-xs',
+    primary: 'bg-violet-600 text-white hover:bg-violet-700 border-transparent shadow-xs',
+    secondary: 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200 shadow-xs',
     danger: 'bg-rose-600 text-white hover:bg-rose-700 border-transparent shadow-xs',
     ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 border-transparent',
   };
@@ -37,7 +37,7 @@ export function Button({
     <button
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600/40 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-violet-500/35 disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],
         className,
@@ -62,17 +62,17 @@ export function Badge({
   className?: string;
 }) {
   const tones: Record<BadgeTone, string> = {
-    slate: 'bg-slate-100 text-slate-700 border-slate-200',
-    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    amber: 'bg-amber-50 text-amber-800 border-amber-200',
-    rose: 'bg-rose-50 text-rose-700 border-rose-200',
-    indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    teal: 'bg-teal-50 text-teal-800 border-teal-200',
+    slate: 'bg-slate-100 text-slate-700 border-slate-200/80',
+    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    amber: 'bg-amber-50 text-amber-800 border-amber-200/80',
+    rose: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    indigo: 'bg-violet-50 text-violet-700 border-violet-200/80',
+    teal: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium',
+        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold',
         tones[tone],
         className,
       )}
@@ -90,7 +90,12 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn('rounded-xl border border-slate-200 bg-white shadow-2xs', className)}>
+    <div
+      className={cn(
+        'rounded-2xl border border-slate-200/75 bg-white shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)]',
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -121,6 +126,8 @@ export function PageHeader({
   );
 }
 
+export type StatTone = 'default' | 'blue' | 'lavender' | 'mint' | 'peach';
+
 export function StatCard({
   label,
   value,
@@ -129,6 +136,7 @@ export function StatCard({
   deltaTone = 'slate',
   icon,
   highlighted = false,
+  tone,
 }: {
   label: string;
   value: string;
@@ -137,18 +145,48 @@ export function StatCard({
   deltaTone?: BadgeTone;
   icon?: React.ReactNode;
   highlighted?: boolean;
+  tone?: StatTone;
 }) {
+  const effectiveTone: StatTone = tone ?? (highlighted ? 'lavender' : 'default');
+  const surfaceStyles: Record<StatTone, string> = {
+    default: 'border-slate-200/80 bg-white',
+    blue: 'border-blue-200/60 bg-gradient-to-br from-[#dce6ff] via-[#e8efff] to-[#f3f6ff]',
+    lavender: 'border-violet-200/60 bg-gradient-to-br from-[#e3d7ff] via-[#ece3ff] to-[#f6f1ff]',
+    mint: 'border-emerald-200/60 bg-gradient-to-br from-[#c9f3d8] via-[#ddf9e7] to-[#effdf4]',
+    peach: 'border-orange-200/60 bg-gradient-to-br from-[#fde5d8] via-[#feefe7] to-[#fff7f3]',
+  };
+  const orbColors: Record<StatTone, string> = {
+    default: 'hidden',
+    blue: 'bg-blue-400/15',
+    lavender: 'bg-violet-400/20',
+    mint: 'bg-emerald-400/20',
+    peach: 'bg-orange-400/15',
+  };
+
   return (
-    <Card className={cn('p-4', highlighted && 'border-teal-300 bg-teal-50/40')}>
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
-        {icon && <div className="text-slate-400">{icon}</div>}
+    <Card className={cn('relative overflow-hidden p-4 sm:p-5', surfaceStyles[effectiveTone])}>
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute -right-5 -bottom-5 h-20 w-20 rounded-full blur-[1px]',
+          orbColors[effectiveTone],
+        )}
+      />
+      <div className="relative flex items-start justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-600">{label}</span>
+        {icon && (
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/75 text-slate-700 shadow-2xs">
+            {icon}
+          </div>
+        )}
       </div>
-      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-mono-num text-xl font-bold text-slate-900">{value}</span>
+      <div className="relative mt-2.5 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-mono-num text-2xl font-bold tracking-tight text-slate-900">
+          {value}
+        </span>
         {delta && <Badge tone={deltaTone}>{delta}</Badge>}
       </div>
-      {hint && <p className="mt-1.5 text-xs text-slate-500">{hint}</p>}
+      {hint && <p className="relative mt-2 text-xs font-medium text-slate-600">{hint}</p>}
     </Card>
   );
 }
@@ -185,7 +223,7 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1"
+      className="flex flex-wrap gap-1 rounded-xl border border-slate-200/80 bg-slate-100/75 p-1"
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -197,15 +235,20 @@ export function Tabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors',
+              'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all',
               active
-                ? 'bg-white text-slate-900 shadow-2xs'
+                ? 'bg-violet-600 text-white shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900',
             )}
           >
             <span>{item.label}</span>
             {item.count !== undefined && (
-              <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-600">
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.2 text-[10px]',
+                  active ? 'bg-white/20 text-white' : 'bg-white text-slate-600',
+                )}
+              >
                 {item.count}
               </span>
             )}
