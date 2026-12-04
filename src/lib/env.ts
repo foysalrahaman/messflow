@@ -59,6 +59,9 @@ export function parseAppEnv(rawEnv: Record<string, unknown>): ValidatedEnv {
   const cleanUrl =
     rawUrl && !rawUrl.includes('your-project-ref') && !rawUrl.includes('example.supabase.co')
       ? rawUrl
+          .replace(/\/rest\/v1\/?$/i, '')
+          .replace(/\.supabase\.com(\/|$)/i, '.supabase.co$1')
+          .replace(/\/+$/, '')
       : undefined;
   const cleanAnon =
     rawAnon && !rawAnon.includes('your-supabase-anon-key') ? rawAnon : undefined;
