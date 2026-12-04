@@ -146,7 +146,7 @@ export default async function handler(
     return;
   }
 
-  if (body.spreadsheetId === LEGACY_PROTECTED_SPREADSHEET_ID) {
+  if (body.spreadsheetId.includes(LEGACY_PROTECTED_SPREADSHEET_ID)) {
     res.status(400).json({ error: 'Cannot overwrite the original legacy Google Sheet.' });
     return;
   }

@@ -39,6 +39,7 @@ import type {
   UpdateMemberInput,
   UpdateSettingsInput,
 } from './repository';
+import { parseAndValidateBackupSnapshot } from '@/lib/backup';
 import { LEGACY_PROTECTED_SPREADSHEET_ID } from '@/lib/sheetsExport';
 
 const STORAGE_KEY = 'messflow_local_db_v1';
@@ -312,19 +313,25 @@ export class LocalMessRepository implements MessRepository {
 
   async updateSettings(input: UpdateSettingsInput, actorMemberId: string): Promise<MessSettings> {
     const actor = this.assertAdmin(actorMemberId);
-    if (input.google_sheet_id?.trim() === LEGACY_PROTECTED_SPREADSHEET_ID) {
+    if (input.google_sheet_id?.includes(LEGACY_PROTECTED_SPREADSHEET_ID)) {
       throw new Error(
         'Refusing to target the original historical spreadsheet. Use a separate reporting Sheet ID.',
       );
+    }
+    const bUnits = Math.trunc(input.breakfast_units_milli);
+    const lUnits = Math.trunc(input.lunch_units_milli);
+    const dUnits = Math.trunc(input.dinner_units_milli);
+    if (bUnits < 0 || lUnits < 0 || dUnits < 0 || bUnits + lUnits + dUnits <= 0) {
+      throw new Error('Meal unit weights must be non-negative and total at least 1 milli-unit.');
     }
     const next = structuredClone(this.state);
     const ts = nowIso();
     next.settings = {
       ...next.settings,
       mess_name: input.mess_name.trim() || next.settings.mess_name,
-      breakfast_units_milli: Math.max(100, Math.trunc(input.breakfast_units_milli)),
-      lunch_units_milli: Math.max(100, Math.trunc(input.lunch_units_milli)),
-      dinner_units_milli: Math.max(100, Math.trunc(input.dinner_units_milli)),
+      breakfast_units_milli: bUnits,
+      lunch_units_milli: lUnits,
+      dinner_units_milli: dUnits,
       default_household_rule: input.default_household_rule,
       member_self_meal_edit: input.member_self_meal_edit,
       google_sheet_id: input.google_sheet_id?.trim() || null,
@@ -414,6 +421,18 @@ export class LocalMessRepository implements MessRepository {
     }
 
     const existing = next.members[idx];
+    if (
+      existing.role === 'admin' &&
+      existing.is_active &&
+      (input.role !== 'admin' || !input.is_active)
+    ) {
+      const otherActiveAdmins = next.members.filter(
+        (m) => m.id !== input.id && m.role === 'admin' && m.is_active,
+      ).length;
+      if (otherActiveAdmins === 0) {
+        throw new Error('Cannot demote or deactivate the last active administrator.');
+      }
+    }
     const ts = nowIso();
     const updated: Member = {
       ...existing,
@@ -1216,6 +1235,40 @@ export class LocalMessRepository implements MessRepository {
     if (existing.is_reversed) return structuredClone(existing);
 
     this.resolveOpenMonthForDate(next, existing.expense_date);
+
+    if (
+      existing.payment_source === 'personal_member' &&
+      existing.paid_by_member_id &&
+      existing.approval_status === 'approved'
+    ) {
+      const remainingCredits = next.expenses
+        .filter(
+          (e) =>
+            e.month_id === existing.month_id &&
+            e.payment_source === 'personal_member' &&
+            e.paid_by_member_id === existing.paid_by_member_id &&
+            e.approval_status === 'approved' &&
+            !e.is_reversed &&
+            e.id !== existing.id,
+        )
+        .reduce((acc, e) => acc + e.amount_paisa, 0);
+
+      const paidReimb = next.reimbursements
+        .filter(
+          (r) =>
+            r.month_id === existing.month_id &&
+            r.member_id === existing.paid_by_member_id &&
+            !r.is_reversed,
+        )
+        .reduce((acc, r) => acc + r.amount_paisa, 0);
+
+      if (remainingCredits < paidReimb) {
+        throw new Error(
+          `Cannot reverse personally-paid expense because ${paidReimb} paisa has already been reimbursed (remaining personal credits would be ${remainingCredits} paisa). Reverse the reimbursement payout first.`,
+        );
+      }
+    }
+
     const ts = nowIso();
     const updated: Expense = {
       ...existing,
@@ -1620,12 +1673,62 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(this.state.sheetsSyncLogs.slice(0, limit));
   }
 
+  exportBackupJson(actorMemberId: string): string {
+    this.assertAdmin(actorMemberId);
+    const snap = structuredClone(this.state);
+    return JSON.stringify(
+      {
+        schemaVersion: 1,
+        exportedAt: nowIso(),
+        ...snap,
+      },
+      null,
+      2,
+    );
+  }
+
+  restoreBackupJson(rawJson: string, actorMemberId: string): void {
+    const actor = this.assertAdmin(actorMemberId);
+    const validated = parseAndValidateBackupSnapshot(rawJson);
+    const ts = nowIso();
+    const restored: LocalDbState = {
+      settings: structuredClone(validated.settings),
+      members: structuredClone(validated.members),
+      months: structuredClone(validated.months),
+      mealEntries: structuredClone(validated.mealEntries),
+      guestMealEntries: structuredClone(validated.guestMealEntries),
+      deposits: structuredClone(validated.deposits),
+      expenses: structuredClone(validated.expenses),
+      reimbursements: structuredClone(validated.reimbursements),
+      otherIncomes: structuredClone(validated.otherIncomes),
+      settlements: structuredClone(validated.settlements),
+      memberOpeningsByMonth: structuredClone(validated.memberOpeningsByMonth),
+      monthlyClosings: structuredClone(validated.monthlyClosings),
+      fundLedgerEntries: structuredClone(validated.fundLedgerEntries),
+      memberLedgerEntries: structuredClone(validated.memberLedgerEntries),
+      sheetsSyncLogs: structuredClone(validated.sheetsSyncLogs),
+      auditLogs: [
+        {
+          id: makeUuid(),
+          table_name: 'mess_settings',
+          record_id: 'backup_restore',
+          action: 'RESTORE_BACKUP',
+          actor_member_id: actor.id,
+          reason: `Restored validated backup exported at ${validated.exportedAt}`,
+          created_at: ts,
+        },
+        ...structuredClone(validated.auditLogs),
+      ],
+    };
+    this.save(restored);
+  }
+
   async syncMonthToSheets(
     input: SyncSheetsInput,
     actorMemberId: string,
   ): Promise<SyncSheetsResult> {
     const actor = this.assertAdminOrManager(actorMemberId);
-    if (input.spreadsheetId === LEGACY_PROTECTED_SPREADSHEET_ID) {
+    if (input.spreadsheetId.includes(LEGACY_PROTECTED_SPREADSHEET_ID)) {
       throw new Error('Cannot overwrite the original legacy Google Sheet.');
     }
 

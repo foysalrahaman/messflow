@@ -23,7 +23,7 @@ export function assertSafeTargetSpreadsheetId(spreadsheetId: string): string {
   if (!clean) {
     throw new Error('Target Google Sheet ID is required.');
   }
-  if (clean === LEGACY_PROTECTED_SPREADSHEET_ID) {
+  if (clean.includes(LEGACY_PROTECTED_SPREADSHEET_ID)) {
     throw new Error(
       'Cannot overwrite the original historical Google Sheet. Use a dedicated reporting spreadsheet ID.',
     );
