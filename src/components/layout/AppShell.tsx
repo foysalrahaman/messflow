@@ -179,9 +179,11 @@ export function AppShell({
       >
         <div className="flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-xs font-extrabold text-white shadow-xs">
-              MF
-            </div>
+            <img
+              src="/logo.png"
+              alt="MESSFLOW logo"
+              className="h-9 w-9 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-xs ring-1 ring-slate-200/70"
+            />
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
@@ -345,6 +347,12 @@ export function AppShell({
               <Menu className="h-4 w-4" />
             </button>
 
+            <img
+              src="/logo.png"
+              alt="MESSFLOW"
+              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200/70 lg:hidden"
+            />
+
             <div className="flex items-center rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
               <button
                 type="button"
@@ -409,13 +417,16 @@ export function AppShell({
 
         {/* Print-Only Statement Header */}
         <div className="hidden border-b border-slate-300 pb-3 mb-4 items-center justify-between print:flex">
-          <div>
-            <p className="text-base font-bold tracking-tight text-slate-900">
-              MESSFLOW — Accounting Statement
-            </p>
-            <p className="text-xs text-slate-600">
-              Period: {formatMonthLabel(activeMonthId)} ({activeMonthId})
-            </p>
+          <div className="flex items-center gap-2.5">
+            <img src="/logo.png" alt="MESSFLOW" className="h-8 w-8 object-contain" />
+            <div>
+              <p className="text-base font-bold tracking-tight text-slate-900">
+                MESSFLOW — Accounting Statement
+              </p>
+              <p className="text-xs text-slate-600">
+                Period: {formatMonthLabel(activeMonthId)} ({activeMonthId})
+              </p>
+            </div>
           </div>
           <div className="text-right text-xs text-slate-600">
             <p className="font-mono-num font-semibold text-slate-900">

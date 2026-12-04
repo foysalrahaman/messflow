@@ -221,10 +221,12 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
       <Card className="w-full max-w-md p-6">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
-            MF
-          </div>
+        <div className="flex items-center gap-3">
+          <img
+            src="/logo.png"
+            alt="MESSFLOW logo"
+            className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-xs ring-1 ring-slate-200/80"
+          />
           <div>
             <h1 className="text-lg font-bold text-slate-900">MESSFLOW</h1>
             <p className="text-xs text-slate-500">
