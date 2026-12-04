@@ -129,7 +129,16 @@ export function AuthProvider({
       }
       setCurrentMember(claimed as Member);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Authentication check failed.');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' &&
+              err !== null &&
+              'message' in err &&
+              typeof (err as { message: unknown }).message === 'string'
+            ? (err as { message: string }).message
+            : 'Authentication check failed.';
+      setAuthError(msg);
     } finally {
       setIsLoading(false);
     }
