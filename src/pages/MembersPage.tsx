@@ -1,0 +1,574 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import {
+  AlertTriangle,
+  Eye,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserCheck,
+  UserX,
+  Users,
+} from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { RoleGuard } from '@/components/auth/RoleGuard';
+import { Badge, Button, Card, EmptyState, FieldLabel, Modal } from '@/components/ui/Primitives';
+import { formatBdt, parseBdtToPaisa } from '@/lib/money';
+import type { DeleteMemberResult, Member, MemberRole } from '@/types/domain';
+
+const memberSchema = z.object({
+  display_name: z.string().trim().min(2, 'Display name must be at least 2 characters'),
+  full_name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  email: z.string().trim().email('Invalid email address').or(z.literal('')),
+  phone: z.string().trim(),
+  role: z.enum(['admin', 'manager', 'member', 'viewer']),
+  is_active: z.boolean(),
+  initial_opening_balance_bdt: z
+    .string()
+    .trim()
+    .refine((val) => {
+      if (!val) return true;
+      try {
+        parseBdtToPaisa(val);
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'Enter a valid BDT amount (up to 2 decimals)'),
+  notes: z.string().trim(),
+});
+
+type MemberFormValues = z.infer<typeof memberSchema>;
+
+function MemberFormModal({
+  open,
+  editingMember,
+  onClose,
+}: {
+  open: boolean;
+  editingMember: Member | null;
+  onClose: () => void;
+}) {
+  const { repository, currentMember } = useAuth();
+  const queryClient = useQueryClient();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<MemberFormValues>({
+    resolver: zodResolver(memberSchema),
+    values: editingMember
+      ? {
+          display_name: editingMember.display_name,
+          full_name: editingMember.full_name,
+          email: editingMember.email ?? '',
+          phone: editingMember.phone ?? '',
+          role: editingMember.role,
+          is_active: editingMember.is_active,
+          initial_opening_balance_bdt: (editingMember.initial_opening_balance_paisa / 100).toFixed(2),
+          notes: editingMember.notes ?? '',
+        }
+      : {
+          display_name: '',
+          full_name: '',
+          email: '',
+          phone: '',
+          role: 'member',
+          is_active: true,
+          initial_opening_balance_bdt: '0.00',
+          notes: '',
+        },
+  });
+
+  const onSubmit = async (values: MemberFormValues) => {
+    if (!currentMember) return;
+    setSubmitError(null);
+    try {
+      if (editingMember) {
+        await repository.updateMember(
+          {
+            id: editingMember.id,
+            display_name: values.display_name,
+            full_name: values.full_name,
+            email: values.email || null,
+            phone: values.phone || null,
+            role: values.role as MemberRole,
+            is_active: values.is_active,
+            notes: values.notes || null,
+          },
+          currentMember.id,
+        );
+      } else {
+        const openingPaisa = values.initial_opening_balance_bdt
+          ? parseBdtToPaisa(values.initial_opening_balance_bdt)
+          : 0;
+        await repository.createMember(
+          {
+            display_name: values.display_name,
+            full_name: values.full_name,
+            email: values.email || null,
+            phone: values.phone || null,
+            role: values.role as MemberRole,
+            initial_opening_balance_paisa: openingPaisa,
+            notes: values.notes || null,
+          },
+          currentMember.id,
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: ['members'] });
+      onClose();
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to save member.');
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={editingMember ? `Edit Member: ${editingMember.display_name}` : 'Add Mess Member'}
+      description={
+        editingMember
+          ? 'Update profile, role, or active status. Historical records are always preserved.'
+          : 'Register a new permanent apartment/mess member.'
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FieldLabel htmlFor="member-display-name" label="Display Name" required error={errors.display_name?.message}>
+            <input
+              id="member-display-name"
+              {...register('display_name')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              placeholder="e.g. Sabbir"
+            />
+          </FieldLabel>
+
+          <FieldLabel htmlFor="member-full-name" label="Full Name" required error={errors.full_name?.message}>
+            <input
+              id="member-full-name"
+              {...register('full_name')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              placeholder="Full legal name"
+            />
+          </FieldLabel>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FieldLabel htmlFor="member-email" label="Email (for Auth linking)" error={errors.email?.message}>
+            <input
+              id="member-email"
+              type="email"
+              {...register('email')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              placeholder="name@example.com"
+            />
+          </FieldLabel>
+
+          <FieldLabel htmlFor="member-phone" label="Phone Number" error={errors.phone?.message}>
+            <input
+              id="member-phone"
+              {...register('phone')}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              placeholder="+8801..."
+            />
+          </FieldLabel>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FieldLabel htmlFor="member-role" label="Permission Role" required error={errors.role?.message}>
+            <select
+              id="member-role"
+              {...register('role')}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            >
+              <option value="admin">Admin (Full access)</option>
+              <option value="manager">Manager (Operations)</option>
+              <option value="member">Member (Self-service)</option>
+              <option value="viewer">Viewer (Read-only)</option>
+            </select>
+          </FieldLabel>
+
+          {!editingMember ? (
+            <FieldLabel
+              htmlFor="member-opening-balance"
+              label="Opening Balance (BDT)"
+              error={errors.initial_opening_balance_bdt?.message}
+            >
+              <input
+                id="member-opening-balance"
+                {...register('initial_opening_balance_bdt')}
+                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                placeholder="0.00"
+              />
+            </FieldLabel>
+          ) : (
+            <FieldLabel htmlFor="member-status" label="Membership Status">
+              <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                <input type="checkbox" {...register('is_active')} className="h-4 w-4 accent-emerald-600" />
+                <span>Active member</span>
+              </label>
+            </FieldLabel>
+          )}
+        </div>
+
+        <FieldLabel htmlFor="member-notes" label="Notes" error={errors.notes?.message}>
+          <textarea
+            id="member-notes"
+            rows={2}
+            {...register('notes')}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            placeholder="Room info or optional notes"
+          />
+        </FieldLabel>
+
+        {submitError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {submitError}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={isSubmitting}>
+            {editingMember ? 'Save Changes' : 'Add Member'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function MembersPage({ members, isLoading }: { members: Member[]; isLoading: boolean }) {
+  const { repository, currentMember } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
+  const [deleteResult, setDeleteResult] = useState<DeleteMemberResult | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return members.filter((m) => {
+      if (statusFilter === 'active' && !m.is_active) return false;
+      if (statusFilter === 'inactive' && m.is_active) return false;
+      if (!q) return true;
+      return (
+        m.display_name.toLowerCase().includes(q) ||
+        m.full_name.toLowerCase().includes(q) ||
+        (m.email?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [members, search, statusFilter]);
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: async (member: Member) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.updateMember(
+        {
+          id: member.id,
+          display_name: member.display_name,
+          full_name: member.full_name,
+          email: member.email,
+          phone: member.phone,
+          role: member.role,
+          is_active: !member.is_active,
+          notes: member.notes,
+        },
+        currentMember.id,
+      );
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['members'] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : 'Status update failed.');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (memberId: string) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.deleteMemberIfUnused(memberId, currentMember.id);
+    },
+    onSuccess: async (res) => {
+      setDeleteResult(res);
+      if (res.deleted) {
+        await queryClient.invalidateQueries({ queryKey: ['members'] });
+        setDeleteTarget(null);
+        setDeleteResult(null);
+      }
+    },
+    onError: (err) => {
+      setDeleteResult({
+        deleted: false,
+        reason: err instanceof Error ? err.message : 'Deletion failed.',
+      });
+    },
+  });
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Members</h1>
+          <p className="text-xs text-slate-500">
+            Manage permanent apartment members, roles, active status, and individual ledgers.
+          </p>
+        </div>
+
+        <RoleGuard allowed={['admin']}>
+          <Button
+            onClick={() => {
+              setEditingMember(null);
+              setFormOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Add Member
+          </Button>
+        </RoleGuard>
+      </div>
+
+      <Card className="p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name or email..."
+              aria-label="Search members"
+              className="w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+            {(['all', 'active', 'inactive'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={`rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                  statusFilter === tab
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {actionError && (
+          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {actionError}
+          </div>
+        )}
+
+        <div className="mt-4">
+          {isLoading ? (
+            <div className="py-12 text-center text-sm text-slate-500">Loading members...</div>
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="No matching members"
+              description="Try clearing your search filter or add a new mess member."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th className="py-2.5 pr-4">Member</th>
+                    <th className="px-3 py-2.5">Role</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Joined</th>
+                    <th className="px-3 py-2.5 text-right">Initial Opening</th>
+                    <th className="py-2.5 pl-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filtered.map((member) => (
+                    <tr key={member.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 pr-4">
+                        <Link
+                          to={`/members/${member.id}`}
+                          className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
+                        >
+                          {member.display_name}
+                        </Link>
+                        <div className="text-xs text-slate-500">
+                          {member.email ?? member.phone ?? 'No contact linked'}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        <Badge tone={member.role === 'admin' ? 'indigo' : 'slate'}>
+                          {member.role}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-3">
+                        <Badge tone={member.is_active ? 'emerald' : 'amber'}>
+                          {member.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-slate-600">{member.joined_on}</td>
+                      <td className="font-mono-num px-3 py-3 text-right text-xs text-slate-700">
+                        {formatBdt(member.initial_opening_balance_paisa)}
+                      </td>
+                      <td className="py-3 pl-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <Link
+                            to={`/members/${member.id}`}
+                            aria-label={`View ${member.display_name} history`}
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Link>
+
+                          <RoleGuard allowed={['admin']}>
+                            <button
+                              type="button"
+                              aria-label={`Edit ${member.display_name}`}
+                              onClick={() => {
+                                setEditingMember(member);
+                                setFormOpen(true);
+                              }}
+                              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={
+                                member.is_active
+                                  ? `Deactivate ${member.display_name}`
+                                  : `Activate ${member.display_name}`
+                              }
+                              onClick={() => toggleActiveMutation.mutate(member)}
+                              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            >
+                              {member.is_active ? (
+                                <UserX className="h-4 w-4" />
+                              ) : (
+                                <UserCheck className="h-4 w-4" />
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={`Delete ${member.display_name}`}
+                              onClick={() => {
+                                setDeleteResult(null);
+                                setDeleteTarget(member);
+                              }}
+                              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </RoleGuard>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <MemberFormModal
+        open={formOpen}
+        editingMember={editingMember}
+        onClose={() => setFormOpen(false)}
+      />
+
+      {/* Safe Deletion / Deactivation Confirmation Dialog */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteResult(null);
+        }}
+        title={`Remove Member: ${deleteTarget?.display_name ?? ''}`}
+        description="Permanent deletion is permitted only if this member has zero historical records."
+      >
+        <div className="space-y-4">
+          {!deleteResult ? (
+            <p className="text-sm text-slate-600">
+              If <span className="font-semibold text-slate-900">{deleteTarget?.display_name}</span>{' '}
+              has any recorded meals, deposits, expenses, guests, or ledger entries, permanent
+              deletion will be blocked to protect accounting integrity. You can safely mark them{' '}
+              <strong>Inactive</strong> instead.
+            </p>
+          ) : (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <div>
+                  <p className="font-semibold">Permanent Deletion Blocked</p>
+                  <p className="mt-1">{deleteResult.reason}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteResult(null);
+              }}
+            >
+              Cancel
+            </Button>
+
+            {deleteTarget?.is_active && (
+              <Button
+                variant="secondary"
+                loading={toggleActiveMutation.isPending}
+                onClick={async () => {
+                  if (!deleteTarget) return;
+                  await toggleActiveMutation.mutateAsync(deleteTarget);
+                  setDeleteTarget(null);
+                  setDeleteResult(null);
+                }}
+              >
+                Mark Inactive Instead
+              </Button>
+            )}
+
+            {!deleteResult && (
+              <Button
+                variant="danger"
+                loading={deleteMutation.isPending}
+                onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+              >
+                Attempt Permanent Delete
+              </Button>
+            )}
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

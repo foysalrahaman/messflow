@@ -1,0 +1,182 @@
+export type MemberRole = 'admin' | 'manager' | 'member' | 'viewer';
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner';
+export type PaymentMethod = 'cash' | 'bkash' | 'nagad' | 'bank' | 'other';
+export type ExpenseCategory =
+  | 'food_market'
+  | 'household_essentials'
+  | 'utilities'
+  | 'cleaning'
+  | 'maintenance'
+  | 'other';
+export type AllocationRule = 'meal_rate' | 'equal_active' | 'meal_proportional' | 'custom';
+export type PaymentSource = 'central_fund' | 'personal_member';
+export type ApprovalStatus = 'approved' | 'pending' | 'rejected';
+
+export interface MessSettings {
+  id: 1;
+  mess_name: string;
+  currency_code: string;
+  breakfast_units_milli: number;
+  lunch_units_milli: number;
+  dinner_units_milli: number;
+  default_household_rule: 'equal_active' | 'meal_proportional';
+  member_self_meal_edit: boolean;
+  daily_meal_cutoff_time: string | null;
+  google_sheet_id: string | null;
+  updated_at: string;
+}
+
+export interface Member {
+  id: string;
+  display_name: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  role: MemberRole;
+  auth_user_id: string | null;
+  is_active: boolean;
+  joined_on: string;
+  left_on: string | null;
+  initial_opening_balance_paisa: number;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountingMonth {
+  id: string; // YYYY-MM
+  year: number;
+  month: number;
+  start_date: string;
+  end_date: string;
+  status: 'open' | 'closed';
+  fund_opening_balance_paisa: number;
+  closed_at: string | null;
+  closed_by: string | null;
+}
+
+export interface MealEntry {
+  id: string;
+  month_id: string;
+  member_id: string;
+  meal_date: string;
+  meal_slot: MealSlot;
+  units_milli: number;
+  is_active: boolean;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export interface GuestMealEntry {
+  id: string;
+  month_id: string;
+  host_member_id: string;
+  guest_name: string;
+  meal_date: string;
+  meal_slot: MealSlot;
+  units_milli: number;
+  notes: string | null;
+  is_voided: boolean;
+  recorded_by: string;
+  created_at: string;
+}
+
+export interface Deposit {
+  id: string;
+  transaction_code: string;
+  idempotency_key: string;
+  month_id: string;
+  member_id: string;
+  amount_paisa: number;
+  deposit_at: string;
+  payment_method: PaymentMethod;
+  reference_note: string | null;
+  recorded_by: string;
+  is_reversed: boolean;
+  reversed_at: string | null;
+  reversed_by: string | null;
+  reversal_reason: string | null;
+  created_at: string;
+}
+
+export interface Expense {
+  id: string;
+  expense_code: string;
+  idempotency_key: string;
+  month_id: string;
+  expense_date: string;
+  category: ExpenseCategory;
+  is_food_eligible: boolean;
+  allocation_rule: AllocationRule;
+  amount_paisa: number;
+  description: string;
+  payment_source: PaymentSource;
+  paid_by_member_id: string | null;
+  approval_status: ApprovalStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  receipt_path: string | null;
+  recorded_by: string;
+  is_reversed: boolean;
+  reversed_at: string | null;
+  reversed_by: string | null;
+  reversal_reason: string | null;
+  created_at: string;
+}
+
+export interface ReimbursementPayout {
+  id: string;
+  payout_code: string;
+  idempotency_key: string;
+  month_id: string;
+  member_id: string;
+  amount_paisa: number;
+  payout_at: string;
+  payment_method: PaymentMethod;
+  reference_note: string | null;
+  recorded_by: string;
+  is_reversed: boolean;
+  created_at: string;
+}
+
+export interface MemberLedgerEntry {
+  id: string;
+  month_id: string;
+  member_id: string;
+  entry_type: string;
+  signed_amount_paisa: number;
+  source_table: string;
+  source_id: string;
+  occurred_at: string;
+  recorded_by: string;
+  note: string | null;
+}
+
+export interface FundLedgerEntry {
+  id: string;
+  month_id: string;
+  entry_type: string;
+  direction: 'inflow' | 'outflow';
+  amount_paisa: number;
+  source_table: string;
+  source_id: string;
+  occurred_at: string;
+  recorded_by: string;
+  note: string | null;
+}
+
+export interface AuditLog {
+  id: string;
+  table_name: string;
+  record_id: string;
+  action: string;
+  actor_member_id: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface DeleteMemberResult {
+  deleted: boolean;
+  reason?: string;
+  dependencies?: Record<string, number>;
+}
