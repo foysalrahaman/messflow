@@ -565,7 +565,13 @@ export function MealsPage({
 
                     {(() => {
                       const memberDayGuests = selectedDayGuests.filter(
-                        (g) => g.host_member_id === member.id,
+                        (g) =>
+                          g.host_member_id === member.id &&
+                          !activeGuestProfiles.some(
+                            (ap) =>
+                              ap.host_member_id === g.host_member_id &&
+                              ap.guest_name.toLowerCase() === g.guest_name.toLowerCase(),
+                          ),
                       );
                       if (memberDayGuests.length === 0) return null;
                       return (

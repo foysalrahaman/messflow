@@ -37,7 +37,7 @@ export function Button({
     <button
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-violet-500/35 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-all duration-150 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-violet-500/35 disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],
         className,
@@ -92,7 +92,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-2xl border border-slate-200/75 bg-white shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)]',
+        'rounded-2xl border border-[#E5EAF3] bg-white shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] transition-shadow duration-200 hover:shadow-[0_6px_22px_-6px_rgba(118,43,255,0.10)]',
         className,
       )}
     >
@@ -239,8 +239,8 @@ export function Tabs<T extends string>({
             className={cn(
               'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all',
               active
-                ? 'bg-violet-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900',
+                ? 'bg-[#762BFF] text-white shadow-2xs'
+                : 'text-[#71819F] hover:text-[#17213A]',
             )}
           >
             <span>{item.label}</span>
@@ -326,7 +326,7 @@ export function Modal({
       aria-modal="true"
       aria-labelledby="modal-title"
     >
-      <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl">
+      <div className="animate-fade-in-up w-full max-w-lg rounded-2xl border border-[#E5EAF3] bg-white shadow-xl">
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="modal-title" className="text-base font-semibold text-slate-900">

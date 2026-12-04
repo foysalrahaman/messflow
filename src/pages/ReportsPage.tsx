@@ -83,6 +83,11 @@ export function ReportsPage({
   });
 
   const data = monthQuery.data;
+  const extraChargesQuery = useQuery({
+    queryKey: ['extra-charges', activeMonthId],
+    queryFn: () => repository.listExtraCharges(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
   const calendarDays = useMemo(() => getMonthDates(activeMonthId), [activeMonthId]);
   const memberNameMap = useMemo(
     () => new Map(members.map((m) => [m.id, m.display_name])),
@@ -101,10 +106,11 @@ export function ReportsPage({
       reimbursements: data.reimbursements,
       otherIncomes: data.otherIncomes,
       settlements: data.settlements,
+      extraCharges: extraChargesQuery.data ?? [],
       memberOpeningCreditsPaisa: data.memberOpenings,
       defaultHouseholdRule: settingsQuery.data?.default_household_rule ?? 'equal_active',
     });
-  }, [data, members, settingsQuery.data?.default_household_rule]);
+  }, [data, members, settingsQuery.data?.default_household_rule, extraChargesQuery.data]);
 
   // Chronological Day 1..End Daily Report
   const dailyRows = useMemo(() => {

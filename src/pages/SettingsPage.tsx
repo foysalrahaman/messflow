@@ -181,33 +181,6 @@ export function SettingsPage() {
             />
           </FieldLabel>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <FieldLabel htmlFor="set-b" label="Breakfast Unit Weight">
-              <input
-                id="set-b"
-                value={bWeight}
-                onChange={(e) => setBWeight(e.target.value)}
-                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </FieldLabel>
-            <FieldLabel htmlFor="set-l" label="Lunch Unit Weight">
-              <input
-                id="set-l"
-                value={lWeight}
-                onChange={(e) => setLWeight(e.target.value)}
-                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </FieldLabel>
-            <FieldLabel htmlFor="set-d" label="Dinner Unit Weight">
-              <input
-                id="set-d"
-                value={dWeight}
-                onChange={(e) => setDWeight(e.target.value)}
-                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </FieldLabel>
-          </div>
-
           <FieldLabel htmlFor="set-hh" label="Default Household Expense Allocation Rule">
             <select
               id="set-hh"
