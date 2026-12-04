@@ -472,13 +472,14 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8 print:max-w-none print:p-0 print:pb-0">
           {upcomingBills.length > 0 && !dismissedBillBanner && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#762BFF]/20 bg-gradient-to-r from-[#762BFF] via-[#6821EB] to-[#5619CC] px-4 py-3 text-white shadow-lg shadow-[#762BFF]/20 print:hidden">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 animate-bounce items-center justify-center rounded-xl bg-white/20 text-lg backdrop-blur-xs">
+            <div className="relative mb-5 flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#DFCFFF] bg-gradient-to-br from-[#F3EAFF] to-[#E9DAFF] px-4 py-3 text-[#17213A] shadow-xs print:hidden">
+              <div className="pointer-events-none absolute -right-5 -bottom-6 h-24 w-24 rounded-full bg-[#D7BDFD]/45" />
+              <div className="relative flex flex-wrap items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-lg shadow-2xs ring-1 ring-[#E2D4FC]">
                   {upcomingBills.some((b) => b.due_day === todayDay) ? '🚨' : '⏰'}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#EDE2FF]">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#762BFF]">
                     Bill Due Alert:
                   </span>
                   {upcomingBills.map((b) => {
@@ -488,7 +489,7 @@ export function AppShell({
                     return (
                       <span
                         key={b.id}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-xs font-bold text-[#17213A] shadow-xs"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-[#17213A] shadow-2xs ring-1 ring-[#E5EAF3]"
                       >
                         <span>{getBillEmoji(b.title)}</span>
                         <span>{b.title}</span>
@@ -497,7 +498,7 @@ export function AppShell({
                           className={cn(
                             'rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase',
                             isToday
-                              ? 'animate-pulse bg-[#EF4444]/15 text-[#EF4444]'
+                              ? 'animate-pulse bg-[#EF4444]/12 text-[#EF4444]'
                               : 'bg-[#F59E0B]/15 text-amber-700',
                           )}
                         >
@@ -511,7 +512,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setDismissedBillBanner(true)}
-                className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/30"
+                className="relative rounded-xl bg-white/90 px-3 py-1.5 text-xs font-bold text-[#71819F] ring-1 ring-[#E5EAF3] transition-colors hover:bg-white hover:text-[#17213A]"
               >
                 Dismiss
               </button>
