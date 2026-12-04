@@ -54,6 +54,17 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/settings', label: 'Settings', icon: Settings, section: 'closing' },
 ];
 
+function getBillEmoji(title: string): string {
+  const t = title.toLowerCase();
+  if (t.includes('rent') || t.includes('home') || t.includes('basha')) return '🏠';
+  if (t.includes('electric') || t.includes('current')) return '⚡';
+  if (t.includes('wifi') || t.includes('net') || t.includes('internet')) return '📶';
+  if (t.includes('pani') || t.includes('water')) return '💧';
+  if (t.includes('gas')) return '🔥';
+  if (t.includes('bua') || t.includes('maid')) return '🧹';
+  return '🧾';
+}
+
 export function AppShell({
   activeMonthId,
   onChangeMonth,
@@ -93,13 +104,27 @@ export function AppShell({
   });
 
   const todayDay = new Date().getDate();
+  const billPaymentsQuery = useQuery({
+    queryKey: ['bill-payments', activeMonthId],
+    queryFn: () => repository.listBillPayments(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
   const upcomingBills = useMemo(() => {
+    const payments = billPaymentsQuery.data ?? [];
     return (billsQuery.data ?? []).filter((b) => {
       if (!b.is_active) return false;
       const diff = b.due_day - todayDay;
-      return diff >= 0 && diff <= 2;
+      if (diff < 0 || diff > 2) return false;
+      if (
+        currentMember &&
+        payments.some((p) => p.bill_id === b.id && p.member_id === currentMember.id)
+      ) {
+        return false;
+      }
+      return true;
     });
-  }, [billsQuery.data, todayDay]);
+  }, [billsQuery.data, billPaymentsQuery.data, currentMember, todayDay]);
 
   const visibleNotices = useMemo(() => {
     if (!currentMember) return [];
@@ -138,12 +163,6 @@ export function AppShell({
     () => (joinRequestsQuery.data ?? []).filter((r) => r.status === 'pending'),
     [joinRequestsQuery.data],
   );
-
-  const billPaymentsQuery = useQuery({
-    queryKey: ['bill-payments', activeMonthId],
-    queryFn: () => repository.listBillPayments(activeMonthId),
-    enabled: Boolean(currentMember),
-  });
 
   const unseenThankYouPayment = useMemo(() => {
     if (!currentMember) return null;
@@ -453,21 +472,46 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8 print:max-w-none print:p-0 print:pb-0">
           {upcomingBills.length > 0 && !dismissedBillBanner && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 print:hidden">
-              <div>
-                <strong>Bill Due Reminder:</strong>{' '}
-                {upcomingBills
-                  .map((b) => {
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-4 py-3 text-white shadow-lg shadow-rose-500/20 print:hidden">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 animate-bounce items-center justify-center rounded-xl bg-white/20 text-lg backdrop-blur-xs">
+                  {upcomingBills.some((b) => b.due_day === todayDay) ? '🚨' : '⏰'}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-white/95">
+                    Bill Due Alert:
+                  </span>
+                  {upcomingBills.map((b) => {
                     const left = b.due_day - todayDay;
-                    const when = left === 0 ? 'due TODAY' : `due in ${left} day${left > 1 ? 's' : ''}`;
-                    return `${b.title} (${formatBdt(b.amount_paisa)} · ${when})`;
-                  })
-                  .join(' · ')}
+                    const isToday = left === 0;
+                    const when = isToday ? 'DUE TODAY!' : `Due in ${left} day${left > 1 ? 's' : ''}`;
+                    return (
+                      <span
+                        key={b.id}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-xs font-bold text-slate-900 shadow-xs"
+                      >
+                        <span>{getBillEmoji(b.title)}</span>
+                        <span>{b.title}</span>
+                        <span className="font-mono-num text-rose-600">{formatBdt(b.amount_paisa)}</span>
+                        <span
+                          className={cn(
+                            'rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase',
+                            isToday
+                              ? 'animate-pulse bg-rose-100 text-rose-700'
+                              : 'bg-amber-100 text-amber-800',
+                          )}
+                        >
+                          {when}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDismissedBillBanner(true)}
-                className="rounded-md px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/30"
               >
                 Dismiss
               </button>
