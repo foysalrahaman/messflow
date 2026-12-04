@@ -70,6 +70,27 @@ export interface AddGuestMealInput {
   notes?: string | null;
 }
 
+export interface UpdateGuestMealInput {
+  id: string;
+  host_member_id: string;
+  guest_name: string;
+  meal_date: string;
+  meal_slot: MealSlot;
+  units_milli: number;
+  notes?: string | null;
+  reason: string;
+}
+
+export interface AddGuestStayInput {
+  host_member_id: string;
+  guest_name: string;
+  start_date: string;
+  end_date: string;
+  meal_slots: MealSlot[];
+  units_milli: number;
+  notes?: string | null;
+}
+
 export interface RecordDepositInput {
   idempotency_key: string;
   member_id: string;
@@ -142,6 +163,8 @@ export interface MessRepository {
     actorMemberId: string,
   ): Promise<MealEntry[]>;
   addGuestMeal(input: AddGuestMealInput, actorMemberId: string): Promise<GuestMealEntry>;
+  addGuestStay(input: AddGuestStayInput, actorMemberId: string): Promise<GuestMealEntry[]>;
+  updateGuestMeal(input: UpdateGuestMealInput, actorMemberId: string): Promise<GuestMealEntry>;
   voidGuestMeal(guestMealId: string, reason: string, actorMemberId: string): Promise<GuestMealEntry>;
   recordDeposit(input: RecordDepositInput, actorMemberId: string): Promise<Deposit>;
   reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit>;

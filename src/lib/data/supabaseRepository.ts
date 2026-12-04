@@ -17,6 +17,7 @@ import type {
 } from '@/types/domain';
 import type {
   AddGuestMealInput,
+  AddGuestStayInput,
   CreateMemberInput,
   MemberHistoryBundle,
   MessRepository,
@@ -25,6 +26,7 @@ import type {
   RecordDepositInput,
   RecordExpenseInput,
   RecordOtherIncomeInput,
+  UpdateGuestMealInput,
   UpdateMemberInput,
 } from './repository';
 
@@ -255,6 +257,51 @@ export class SupabaseMessRepository implements MessRepository {
       p_meal_slot: input.meal_slot,
       p_units_milli: input.units_milli,
       p_notes: input.notes ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as GuestMealEntry;
+  }
+
+  async addGuestStay(input: AddGuestStayInput): Promise<GuestMealEntry[]> {
+    if (!input.start_date || !input.end_date || input.end_date < input.start_date) {
+      throw new Error('End date must be on or after start date.');
+    }
+    if (input.meal_slots.length === 0) {
+      throw new Error('Select at least one meal slot.');
+    }
+    const created: GuestMealEntry[] = [];
+    const cursor = new Date(`${input.start_date}T00:00:00Z`);
+    const end = new Date(`${input.end_date}T00:00:00Z`);
+    while (cursor <= end) {
+      const dateStr = cursor.toISOString().slice(0, 10);
+      for (const slot of input.meal_slots) {
+        created.push(
+          await this.addGuestMeal({
+            host_member_id: input.host_member_id,
+            guest_name: input.guest_name,
+            meal_date: dateStr,
+            meal_slot: slot,
+            units_milli: input.units_milli,
+            notes: input.notes,
+          }),
+        );
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return created;
+  }
+
+  async updateGuestMeal(input: UpdateGuestMealInput): Promise<GuestMealEntry> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_update_guest_meal', {
+      p_guest_meal_id: input.id,
+      p_host_member_id: input.host_member_id,
+      p_guest_name: input.guest_name,
+      p_meal_date: input.meal_date,
+      p_meal_slot: input.meal_slot,
+      p_units_milli: input.units_milli,
+      p_notes: input.notes ?? null,
+      p_reason: input.reason,
     });
     if (error) throw new Error(error.message);
     return data as GuestMealEntry;

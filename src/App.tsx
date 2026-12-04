@@ -10,8 +10,9 @@ import { getCurrentMonthId } from '@/lib/calendar';
 import type { MessRepository } from '@/lib/data/repository';
 import { MembersPage } from '@/pages/MembersPage';
 import { MemberDetailPage } from '@/pages/MemberDetailPage';
+import { MealsPage } from '@/pages/MealsPage';
+import { GuestsPage } from '@/pages/GuestsPage';
 import { DemoDashboardPage } from '@/pages/demo/DemoDashboardPage';
-import { DemoDailyMealsPage, DemoGuestMealsPage } from '@/pages/demo/DemoMealsPages';
 import {
   DemoCentralFundPage,
   DemoDepositsPage,
@@ -69,7 +70,7 @@ function AuthenticatedRoutes() {
           path="/meals"
           element={
             <ProtectedRoute>
-              <DemoDailyMealsPage activeMonthId={activeMonthId} />
+              <MealsPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
@@ -77,7 +78,7 @@ function AuthenticatedRoutes() {
           path="/guests"
           element={
             <ProtectedRoute>
-              <DemoGuestMealsPage />
+              <GuestsPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />

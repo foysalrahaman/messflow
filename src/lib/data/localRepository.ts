@@ -17,6 +17,7 @@ import type {
 } from '@/types/domain';
 import type {
   AddGuestMealInput,
+  AddGuestStayInput,
   CreateMemberInput,
   MemberHistoryBundle,
   MessRepository,
@@ -25,6 +26,7 @@ import type {
   RecordDepositInput,
   RecordExpenseInput,
   RecordOtherIncomeInput,
+  UpdateGuestMealInput,
   UpdateMemberInput,
 } from './repository';
 
@@ -621,6 +623,88 @@ export class LocalMessRepository implements MessRepository {
     });
     this.save(next);
     return structuredClone(row);
+  }
+
+  async addGuestStay(input: AddGuestStayInput, actorMemberId: string): Promise<GuestMealEntry[]> {
+    if (!input.start_date || !input.end_date || input.end_date < input.start_date) {
+      throw new Error('End date must be on or after start date.');
+    }
+    if (input.meal_slots.length === 0) {
+      throw new Error('Select at least one meal slot.');
+    }
+
+    const created: GuestMealEntry[] = [];
+    const cursor = new Date(`${input.start_date}T00:00:00Z`);
+    const end = new Date(`${input.end_date}T00:00:00Z`);
+
+    while (cursor <= end) {
+      const dateStr = cursor.toISOString().slice(0, 10);
+      for (const slot of input.meal_slots) {
+        const entry = await this.addGuestMeal(
+          {
+            host_member_id: input.host_member_id,
+            guest_name: input.guest_name,
+            meal_date: dateStr,
+            meal_slot: slot,
+            units_milli: input.units_milli,
+            notes: input.notes,
+          },
+          actorMemberId,
+        );
+        created.push(entry);
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return created;
+  }
+
+  async updateGuestMeal(
+    input: UpdateGuestMealInput,
+    actorMemberId: string,
+  ): Promise<GuestMealEntry> {
+    const actor = this.getActor(actorMemberId);
+    if (actor.role === 'viewer') throw new Error('Viewers cannot edit guest meals.');
+    if (!input.guest_name.trim()) throw new Error('Guest name is required.');
+    if (input.units_milli <= 0) throw new Error('Guest meal units must be positive.');
+    if (!input.reason.trim()) throw new Error('Correction reason is required.');
+
+    const next = structuredClone(this.state);
+    const idx = next.guestMealEntries.findIndex((g) => g.id === input.id);
+    if (idx === -1) throw new Error('Guest meal entry not found.');
+    const existing = next.guestMealEntries[idx];
+    if (existing.is_voided) throw new Error('Voided guest meal entries cannot be edited.');
+    if (
+      actor.role === 'member' &&
+      (actor.id !== existing.host_member_id || actor.id !== input.host_member_id)
+    ) {
+      throw new Error('Members can only correct their own hosted guest meals.');
+    }
+
+    this.resolveOpenMonthForDate(next, existing.meal_date);
+    const targetMonth = this.resolveOpenMonthForDate(next, input.meal_date);
+
+    const updated: GuestMealEntry = {
+      ...existing,
+      month_id: targetMonth.id,
+      host_member_id: input.host_member_id,
+      guest_name: input.guest_name.trim(),
+      meal_date: input.meal_date,
+      meal_slot: input.meal_slot,
+      units_milli: Math.trunc(input.units_milli),
+      notes: input.notes?.trim() || null,
+    };
+    next.guestMealEntries[idx] = updated;
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'guest_meal_entries',
+      record_id: updated.id,
+      action: 'UPDATE_GUEST_MEAL',
+      actor_member_id: actor.id,
+      reason: input.reason.trim(),
+      created_at: nowIso(),
+    });
+    this.save(next);
+    return structuredClone(updated);
   }
 
   async voidGuestMeal(

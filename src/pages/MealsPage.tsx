@@ -1,0 +1,700 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  UserPlus,
+} from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  FieldLabel,
+  PageHeader,
+  SkeletonRow,
+  StatCard,
+  Tabs,
+  cn,
+} from '@/components/ui/Primitives';
+import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
+import { getMonthDates } from '@/lib/calendar';
+import { normalizeAppError } from '@/lib/errors';
+import { formatMealUnits } from '@/lib/money';
+import type { MealEntry, MealSlot, Member } from '@/types/domain';
+
+type MealTab = 'daily' | 'grid' | 'summary';
+
+export function MealsPage({
+  activeMonthId,
+  members,
+}: {
+  activeMonthId: string;
+  members: Member[];
+}) {
+  const { repository, currentMember } = useAuth();
+  const queryClient = useQueryClient();
+
+  const calendarDays = useMemo(() => getMonthDates(activeMonthId), [activeMonthId]);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    calendarDays.some((d) => d.date === todayStr) ? todayStr : (calendarDays[0]?.date ?? `${activeMonthId}-01`),
+  );
+  const [tab, setTab] = useState<MealTab>('daily');
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const safeDate = calendarDays.some((d) => d.date === selectedDate)
+    ? selectedDate
+    : (calendarDays.some((d) => d.date === todayStr)
+        ? todayStr
+        : (calendarDays[0]?.date ?? `${activeMonthId}-01`));
+
+  const monthQuery = useQuery({
+    queryKey: ['month-data', activeMonthId],
+    queryFn: () => repository.getMonthData(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
+  const settingsQuery = useQuery({
+    queryKey: ['mess-settings'],
+    queryFn: () => repository.getSettings(),
+    enabled: Boolean(currentMember),
+  });
+
+  const mealMutation = useMutation({
+    mutationFn: async (vars: {
+      mealDate: string;
+      memberId: string;
+      slot: MealSlot;
+      isActive: boolean;
+    }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.setMealEntry(
+        vars.mealDate,
+        vars.memberId,
+        vars.slot,
+        vars.isActive,
+        currentMember.id,
+      );
+    },
+    onSuccess: async () => {
+      setSaveError(null);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+    },
+    onError: (err) => {
+      setSaveError(normalizeAppError(err).message);
+    },
+  });
+
+  const bulkMutation = useMutation({
+    mutationFn: async (vars: { mealDate: string; memberId: string; mode: 'all' | 'none' }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.bulkSetDayMeals(vars.mealDate, vars.memberId, vars.mode, currentMember.id);
+    },
+    onSuccess: async () => {
+      setSaveError(null);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+    },
+    onError: (err) => {
+      setSaveError(normalizeAppError(err).message);
+    },
+  });
+
+  const monthData = monthQuery.data;
+  const isClosed = monthData?.month.status === 'closed';
+  const isSaving = mealMutation.isPending || bulkMutation.isPending;
+
+  const canEditMemberMeals = (memberId: string): boolean => {
+    if (!currentMember || isClosed) return false;
+    if (currentMember.role === 'admin' || currentMember.role === 'manager') return true;
+    if (currentMember.role === 'member') {
+      const selfEditAllowed = settingsQuery.data?.member_self_meal_edit ?? true;
+      return selfEditAllowed && currentMember.id === memberId;
+    }
+    return false;
+  };
+
+  // Lookup map: `${memberId}:${date}:${slot}` -> MealEntry
+  const entryMap = useMemo(() => {
+    const map = new Map<string, MealEntry>();
+    for (const entry of monthData?.mealEntries ?? []) {
+      map.set(`${entry.member_id}:${entry.meal_date}:${entry.meal_slot}`, entry);
+    }
+    return map;
+  }, [monthData?.mealEntries]);
+
+  // Display active members + any inactive members who have recorded meals/guests in this month
+  const displayMembers = useMemo(() => {
+    const idsWithData = new Set<string>();
+    for (const e of monthData?.mealEntries ?? []) {
+      if (e.is_active) idsWithData.add(e.member_id);
+    }
+    for (const g of monthData?.guestMealEntries ?? []) {
+      if (!g.is_voided) idsWithData.add(g.host_member_id);
+    }
+    return members.filter((m) => m.is_active || idsWithData.has(m.id));
+  }, [members, monthData?.mealEntries, monthData?.guestMealEntries]);
+
+  const activeGuests = useMemo(
+    () => (monthData?.guestMealEntries ?? []).filter((g) => !g.is_voided),
+    [monthData?.guestMealEntries],
+  );
+
+  // Compute totals cleanly
+  const summary = useMemo(() => {
+    const perMember = displayMembers.map((m) => {
+      let breakfastMilli = 0;
+      let lunchMilli = 0;
+      let dinnerMilli = 0;
+      for (const e of monthData?.mealEntries ?? []) {
+        if (e.member_id !== m.id || !e.is_active) continue;
+        if (e.meal_slot === 'breakfast') breakfastMilli += e.units_milli;
+        else if (e.meal_slot === 'lunch') lunchMilli += e.units_milli;
+        else if (e.meal_slot === 'dinner') dinnerMilli += e.units_milli;
+      }
+      const ownMilli = breakfastMilli + lunchMilli + dinnerMilli;
+      const guestMilli = activeGuests
+        .filter((g) => g.host_member_id === m.id)
+        .reduce((acc, g) => acc + g.units_milli, 0);
+
+      return {
+        member: m,
+        breakfastMilli,
+        lunchMilli,
+        dinnerMilli,
+        ownMilli,
+        guestMilli,
+        combinedMilli: ownMilli + guestMilli,
+      };
+    });
+
+    const totalRegularMilli = perMember.reduce((acc, r) => acc + r.ownMilli, 0);
+    const totalGuestMilli = perMember.reduce((acc, r) => acc + r.guestMilli, 0);
+
+    const dateRows = calendarDays.map((day) => {
+      let regularMilli = 0;
+      let bCount = 0;
+      let lCount = 0;
+      let dCount = 0;
+      for (const m of displayMembers) {
+        const b = entryMap.get(`${m.id}:${day.date}:breakfast`);
+        const l = entryMap.get(`${m.id}:${day.date}:lunch`);
+        const d = entryMap.get(`${m.id}:${day.date}:dinner`);
+        if (b?.is_active) {
+          regularMilli += b.units_milli;
+          bCount += 1;
+        }
+        if (l?.is_active) {
+          regularMilli += l.units_milli;
+          lCount += 1;
+        }
+        if (d?.is_active) {
+          regularMilli += d.units_milli;
+          dCount += 1;
+        }
+      }
+      const guestMilli = activeGuests
+        .filter((g) => g.meal_date === day.date)
+        .reduce((acc, g) => acc + g.units_milli, 0);
+
+      return {
+        date: day.date,
+        weekday: day.weekday,
+        bCount,
+        lCount,
+        dCount,
+        regularMilli,
+        guestMilli,
+        totalMilli: regularMilli + guestMilli,
+      };
+    });
+
+    return {
+      perMember,
+      totalRegularMilli,
+      totalGuestMilli,
+      totalCombinedMilli: totalRegularMilli + totalGuestMilli,
+      dateRows,
+    };
+  }, [displayMembers, monthData?.mealEntries, activeGuests, calendarDays, entryMap]);
+
+  const selectedDayMeta = calendarDays.find((d) => d.date === safeDate);
+  const selectedDayGuests = activeGuests.filter((g) => g.meal_date === safeDate);
+  const selectedDateIdx = calendarDays.findIndex((d) => d.date === safeDate);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Daily Meals"
+        subtitle={`${activeMonthId} · ${calendarDays.length} calendar days · Breakfast, Lunch & Dinner`}
+        badge={
+          <div className="flex items-center gap-1.5">
+            <Badge tone={isClosed ? 'slate' : 'emerald'}>
+              {isClosed ? 'Month Closed (Read-only)' : 'Open Month'}
+            </Badge>
+            <Badge tone={isSaving ? 'amber' : 'teal'}>
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-3 w-3" />
+                  Saved
+                </>
+              )}
+            </Badge>
+          </div>
+        }
+      />
+
+      {isClosed && (
+        <AlertBanner
+          tone="warning"
+          title="Historical Month Locked"
+          description="This accounting month is closed. Meal records are preserved in read-only mode."
+        />
+      )}
+
+      {saveError && (
+        <AlertBanner tone="error" title="Meal update failed" description={saveError} />
+      )}
+
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <StatCard
+          label="Regular Member Meals"
+          value={formatMealUnits(summary.totalRegularMilli)}
+          hint="Sum of active Breakfast, Lunch & Dinner"
+          icon={<CalendarDays className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Hosted Guest Meals"
+          value={formatMealUnits(summary.totalGuestMilli)}
+          hint="Separately tracked & charged to host"
+          icon={<UserPlus className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Total Mess Meal Units"
+          value={formatMealUnits(summary.totalCombinedMilli)}
+          hint="Regular + Guest units for mill rate"
+          highlighted
+        />
+      </div>
+
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'daily', label: 'Daily Entry' },
+          { id: 'grid', label: 'Monthly Grid' },
+          { id: 'summary', label: 'Date-Wise & Monthly Reports' },
+        ]}
+      />
+
+      {monthQuery.isLoading ? (
+        <Card className="p-5">
+          <SkeletonRow rows={5} />
+        </Card>
+      ) : tab === 'daily' ? (
+        <div className="space-y-4">
+          {/* Date Selector Bar */}
+          <Card className="p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="w-full sm:max-w-sm">
+                <FieldLabel htmlFor="daily-date-select" label="Meal Date & Weekday">
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={selectedDateIdx <= 0}
+                      aria-label="Previous day"
+                      onClick={() =>
+                        selectedDateIdx > 0 && setSelectedDate(calendarDays[selectedDateIdx - 1].date)
+                      }
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <select
+                      id="daily-date-select"
+                      value={safeDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                      className="min-h-10 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium focus:border-teal-600 focus:outline-none"
+                    >
+                      {calendarDays.map((d) => (
+                        <option key={d.date} value={d.date}>
+                          {d.date} ({d.weekday})
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={selectedDateIdx < 0 || selectedDateIdx >= calendarDays.length - 1}
+                      aria-label="Next day"
+                      onClick={() =>
+                        selectedDateIdx < calendarDays.length - 1 &&
+                        setSelectedDate(calendarDays[selectedDateIdx + 1].date)
+                      }
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </FieldLabel>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span>
+                  {selectedDayMeta?.weekday} · Guest units on this date:{' '}
+                  <strong className="font-mono-num text-slate-900">
+                    {formatMealUnits(selectedDayGuests.reduce((acc, g) => acc + g.units_milli, 0))}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          </Card>
+
+          {/* Member-Wise Meal Controls */}
+          {displayMembers.length === 0 ? (
+            <EmptyState
+              icon={<CalendarDays className="h-5 w-5" />}
+              title="No active members"
+              description="Activate or add members in the Members screen to track daily meals."
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+              {displayMembers.map((member) => {
+                const editable = canEditMemberMeals(member.id);
+                const bActive = Boolean(entryMap.get(`${member.id}:${safeDate}:breakfast`)?.is_active);
+                const lActive = Boolean(entryMap.get(`${member.id}:${safeDate}:lunch`)?.is_active);
+                const dActive = Boolean(entryMap.get(`${member.id}:${safeDate}:dinner`)?.is_active);
+                const dayMilli =
+                  (bActive ? (entryMap.get(`${member.id}:${safeDate}:breakfast`)?.units_milli ?? 1000) : 0) +
+                  (lActive ? (entryMap.get(`${member.id}:${safeDate}:lunch`)?.units_milli ?? 1000) : 0) +
+                  (dActive ? (entryMap.get(`${member.id}:${safeDate}:dinner`)?.units_milli ?? 1000) : 0);
+
+                return (
+                  <Card key={member.id} className="p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-base font-semibold text-slate-900">
+                            {member.display_name}
+                          </h2>
+                          {!member.is_active && <Badge tone="amber">Inactive</Badge>}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          Date units:{' '}
+                          <span className="font-mono-num font-semibold text-slate-800">
+                            {formatMealUnits(dayMilli)}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="flex gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!editable || isSaving}
+                          onClick={() =>
+                            bulkMutation.mutate({
+                              mealDate: safeDate,
+                              memberId: member.id,
+                              mode: 'all',
+                            })
+                          }
+                        >
+                          All Meals
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!editable || isSaving}
+                          onClick={() =>
+                            bulkMutation.mutate({
+                              mealDate: safeDate,
+                              memberId: member.id,
+                              mode: 'none',
+                            })
+                          }
+                        >
+                          No Meals
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { slot: 'breakfast', label: 'Breakfast', active: bActive },
+                          { slot: 'lunch', label: 'Lunch', active: lActive },
+                          { slot: 'dinner', label: 'Dinner', active: dActive },
+                        ] as const
+                      ).map((item) => (
+                        <button
+                          key={item.slot}
+                          type="button"
+                          disabled={!editable || isSaving}
+                          aria-pressed={item.active}
+                          aria-label={`${member.display_name} ${item.label}`}
+                          onClick={() =>
+                            mealMutation.mutate({
+                              mealDate: safeDate,
+                              memberId: member.id,
+                              slot: item.slot,
+                              isActive: !item.active,
+                            })
+                          }
+                          className={cn(
+                            'flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                            item.active
+                              ? 'border-teal-600 bg-teal-50 text-teal-800'
+                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
+                          )}
+                        >
+                          <span>{item.label}</span>
+                          <span className="mt-0.5 text-[10px]">{item.active ? 'ON' : 'OFF'}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : tab === 'grid' ? (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Date</th>
+                  {displayMembers.map((m) => (
+                    <th key={m.id} className="px-3 py-2.5 text-center font-semibold">
+                      {m.display_name}
+                      <span className="block text-[10px] font-normal text-slate-400">B · L · D</span>
+                    </th>
+                  ))}
+                  <th className="px-4 py-2.5 text-right font-semibold">Regular</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Guest</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {calendarDays.map((day) => {
+                  let regMilli = 0;
+                  for (const m of displayMembers) {
+                    for (const slot of ['breakfast', 'lunch', 'dinner'] as const) {
+                      const e = entryMap.get(`${m.id}:${day.date}:${slot}`);
+                      if (e?.is_active) regMilli += e.units_milli;
+                    }
+                  }
+                  const guestMilli = activeGuests
+                    .filter((g) => g.meal_date === day.date)
+                    .reduce((acc, g) => acc + g.units_milli, 0);
+
+                  return (
+                    <tr
+                      key={day.date}
+                      className={cn(day.isWeekend ? 'bg-slate-50/60' : 'bg-white')}
+                    >
+                      <td className="whitespace-nowrap px-4 py-2 font-medium text-slate-800">
+                        <span className="font-mono-num">{day.date.slice(8)}</span>{' '}
+                        <span className="text-slate-400">{day.shortWeekday}</span>
+                      </td>
+                      {displayMembers.map((m) => {
+                        const editable = canEditMemberMeals(m.id);
+                        return (
+                          <td key={m.id} className="px-2 py-1.5">
+                            <div className="flex items-center justify-center gap-1">
+                              {(
+                                [
+                                  ['breakfast', 'B'],
+                                  ['lunch', 'L'],
+                                  ['dinner', 'D'],
+                                ] as const
+                              ).map(([slot, short]) => {
+                                const on = Boolean(entryMap.get(`${m.id}:${day.date}:${slot}`)?.is_active);
+                                return (
+                                  <button
+                                    key={slot}
+                                    type="button"
+                                    disabled={!editable}
+                                    aria-label={`Grid ${m.display_name} ${day.date} ${slot}`}
+                                    onClick={() =>
+                                      mealMutation.mutate({
+                                        mealDate: day.date,
+                                        memberId: m.id,
+                                        slot,
+                                        isActive: !on,
+                                      })
+                                    }
+                                    className={cn(
+                                      'h-7 w-7 rounded-md border text-[11px] font-semibold transition-colors disabled:opacity-50',
+                                      on
+                                        ? 'border-teal-600 bg-teal-600 text-white'
+                                        : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300',
+                                    )}
+                                  >
+                                    {short}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="font-mono-num px-4 py-2 text-right font-semibold">
+                        {formatMealUnits(regMilli)}
+                      </td>
+                      <td className="font-mono-num px-4 py-2 text-right text-amber-700">
+                        {formatMealUnits(guestMilli)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <tr>
+                  <td className="px-4 py-2.5">Monthly Regular</td>
+                  {summary.perMember.map((r) => (
+                    <td key={r.member.id} className="font-mono-num px-3 py-2.5 text-center">
+                      {formatMealUnits(r.ownMilli)}
+                    </td>
+                  ))}
+                  <td className="font-mono-num px-4 py-2.5 text-right">
+                    {formatMealUnits(summary.totalRegularMilli)}
+                  </td>
+                  <td className="font-mono-num px-4 py-2.5 text-right text-amber-700">
+                    {formatMealUnits(summary.totalGuestMilli)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <div className="space-y-5">
+          <Card className="p-4">
+            <h2 className="mb-3 text-sm font-semibold text-slate-900">
+              Monthly Member Meal Summary ({activeMonthId})
+            </h2>
+            <ResponsiveTable
+              rows={summary.perMember}
+              keyExtractor={(r) => r.member.id}
+              columns={[
+                {
+                  key: 'name',
+                  header: 'Member',
+                  render: (r) => <span className="font-semibold text-slate-900">{r.member.display_name}</span>,
+                },
+                {
+                  key: 'b',
+                  header: 'Breakfast',
+                  align: 'right',
+                  render: (r) => <span className="font-mono-num">{formatMealUnits(r.breakfastMilli)}</span>,
+                },
+                {
+                  key: 'l',
+                  header: 'Lunch',
+                  align: 'right',
+                  render: (r) => <span className="font-mono-num">{formatMealUnits(r.lunchMilli)}</span>,
+                },
+                {
+                  key: 'd',
+                  header: 'Dinner',
+                  align: 'right',
+                  render: (r) => <span className="font-mono-num">{formatMealUnits(r.dinnerMilli)}</span>,
+                },
+                {
+                  key: 'own',
+                  header: 'Own Regular',
+                  align: 'right',
+                  render: (r) => <span className="font-mono-num font-semibold">{formatMealUnits(r.ownMilli)}</span>,
+                },
+                {
+                  key: 'guest',
+                  header: 'Hosted Guests',
+                  align: 'right',
+                  render: (r) => (
+                    <span className="font-mono-num text-amber-800">{formatMealUnits(r.guestMilli)}</span>
+                  ),
+                },
+                {
+                  key: 'combined',
+                  header: 'Total Charged',
+                  align: 'right',
+                  render: (r) => (
+                    <span className="font-mono-num font-bold text-teal-800">
+                      {formatMealUnits(r.combinedMilli)}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+
+          <Card className="p-4">
+            <h2 className="mb-3 text-sm font-semibold text-slate-900">
+              Date-Wise Meal Report ({activeMonthId})
+            </h2>
+            <ResponsiveTable
+              rows={summary.dateRows}
+              keyExtractor={(r) => r.date}
+              columns={[
+                {
+                  key: 'date',
+                  header: 'Date',
+                  render: (r) => (
+                    <span className="text-xs font-medium text-slate-800">
+                      <span className="font-mono-num">{r.date}</span> · {r.weekday.slice(0, 3)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'bld',
+                  header: 'B / L / D Active',
+                  align: 'right',
+                  render: (r) => (
+                    <span className="font-mono-num text-xs text-slate-600">
+                      {r.bCount} / {r.lCount} / {r.dCount}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'reg',
+                  header: 'Regular Units',
+                  align: 'right',
+                  render: (r) => <span className="font-mono-num">{formatMealUnits(r.regularMilli)}</span>,
+                },
+                {
+                  key: 'gst',
+                  header: 'Guest Units',
+                  align: 'right',
+                  render: (r) => (
+                    <span className="font-mono-num text-amber-700">{formatMealUnits(r.guestMilli)}</span>
+                  ),
+                },
+                {
+                  key: 'tot',
+                  header: 'Day Total',
+                  align: 'right',
+                  render: (r) => (
+                    <span className="font-mono-num font-semibold text-slate-900">
+                      {formatMealUnits(r.totalMilli)}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
