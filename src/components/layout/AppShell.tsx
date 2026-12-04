@@ -187,12 +187,12 @@ export function AppShell({
     unreadNoticesCount + upcomingBills.length + pendingJoinRequests.length;
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#f4f6fb] text-slate-900 lg:flex print:block print:bg-white">
+    <div className="min-h-screen overflow-x-clip bg-[#F3F5FB] text-[#17213A] lg:flex print:block print:bg-white">
       {/* Desktop Collapsible Fixed-Height Sidebar */}
       <aside
         aria-label="Desktop sidebar"
         className={cn(
-          'hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200/75 lg:bg-[#fafbfe] lg:transition-[width] lg:duration-200 print:hidden',
+          'hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E5EAF3] lg:bg-[#FAFBFE] lg:transition-[width] lg:duration-200 print:hidden',
           sidebarCollapsed ? 'lg:w-18' : 'lg:w-60',
         )}
       >
@@ -472,13 +472,13 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8 print:max-w-none print:p-0 print:pb-0">
           {upcomingBills.length > 0 && !dismissedBillBanner && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-4 py-3 text-white shadow-lg shadow-rose-500/20 print:hidden">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#762BFF]/20 bg-gradient-to-r from-[#762BFF] via-[#6821EB] to-[#5619CC] px-4 py-3 text-white shadow-lg shadow-[#762BFF]/20 print:hidden">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="flex h-9 w-9 shrink-0 animate-bounce items-center justify-center rounded-xl bg-white/20 text-lg backdrop-blur-xs">
                   {upcomingBills.some((b) => b.due_day === todayDay) ? '🚨' : '⏰'}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-white/95">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#EDE2FF]">
                     Bill Due Alert:
                   </span>
                   {upcomingBills.map((b) => {
@@ -488,17 +488,17 @@ export function AppShell({
                     return (
                       <span
                         key={b.id}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-xs font-bold text-slate-900 shadow-xs"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-xs font-bold text-[#17213A] shadow-xs"
                       >
                         <span>{getBillEmoji(b.title)}</span>
                         <span>{b.title}</span>
-                        <span className="font-mono-num text-rose-600">{formatBdt(b.amount_paisa)}</span>
+                        <span className="font-mono-num text-[#762BFF]">{formatBdt(b.amount_paisa)}</span>
                         <span
                           className={cn(
                             'rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase',
                             isToday
-                              ? 'animate-pulse bg-rose-100 text-rose-700'
-                              : 'bg-amber-100 text-amber-800',
+                              ? 'animate-pulse bg-[#EF4444]/15 text-[#EF4444]'
+                              : 'bg-[#F59E0B]/15 text-amber-700',
                           )}
                         >
                           {when}

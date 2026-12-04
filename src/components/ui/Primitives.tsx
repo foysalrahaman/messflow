@@ -22,10 +22,10 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-    primary: 'bg-violet-600 text-white hover:bg-violet-700 border-transparent shadow-xs',
-    secondary: 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200 shadow-xs',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 border-transparent shadow-xs',
-    ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 border-transparent',
+    primary: 'bg-[#762BFF] text-white hover:bg-[#6520E6] border-transparent shadow-xs',
+    secondary: 'bg-white text-[#17213A] hover:bg-[#F3F5FB] border-[#E5EAF3] shadow-xs',
+    danger: 'bg-[#EF4444] text-white hover:bg-red-600 border-transparent shadow-xs',
+    ghost: 'bg-transparent text-[#71819F] hover:bg-[#F3F5FB] border-transparent',
   };
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
     sm: 'min-h-8 px-2.5 py-1.5 text-xs',
