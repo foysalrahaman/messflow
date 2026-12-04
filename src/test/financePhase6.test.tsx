@@ -274,4 +274,37 @@ describe('Phase 06 Fund, Deposit & Expense Management', () => {
       expect(screen.getAllByText('৳1,200.00').length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it('supports Main Title, itemized multi-line Description auto-sum, and See Details modal on ExpensesPage', async () => {
+    const db = createInitialLocalDb();
+    const repo = new LocalMessRepository(db, false);
+
+    render(<MessflowApp injectedRepository={repo} initialEntries={['/expenses']} />);
+    const recordBtn = await screen.findByRole('button', { name: /Record Expense/i });
+    fireEvent.click(recordBtn);
+
+    fireEvent.change(screen.getByLabelText(/Main Title/i), {
+      target: { value: 'Boro Bazar' },
+    });
+    fireEvent.change(screen.getByLabelText(/Description \(Itemized Breakdown/i), {
+      target: { value: 'Rice 10kg - 650\nChicken 1.5kg - 320\nVegetables - 140' },
+    });
+
+    const useTotalBtn = await screen.findByRole('button', { name: /Use Total \(৳1,110\.00\)/i });
+    fireEvent.click(useTotalBtn);
+    expect((screen.getByLabelText(/Total Amount \(BDT\)/i) as HTMLInputElement).value).toBe('1110.00');
+
+    const submitButtons = screen.getAllByRole('button', { name: /Record Expense/i });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+
+    const seeDetailsButtons = await screen.findAllByRole('button', { name: /See details EXP-/i });
+    fireEvent.click(seeDetailsButtons[0]);
+
+    expect(await screen.findByText(/Itemized Description Breakdown/i)).toBeInTheDocument();
+    expect(screen.getByText('Rice 10kg')).toBeInTheDocument();
+    expect(screen.getByText('৳650.00')).toBeInTheDocument();
+    expect(screen.getByText('Chicken 1.5kg')).toBeInTheDocument();
+    expect(screen.getByText('৳320.00')).toBeInTheDocument();
+    expect(screen.getByText(/Total Bazar \/ Expense Cost/i)).toBeInTheDocument();
+  });
 });

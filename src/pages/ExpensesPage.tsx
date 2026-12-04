@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Check, Paperclip, Pencil, Plus, Receipt, Search, X } from 'lucide-react';
+import { Ban, Check, Eye, Paperclip, Pencil, Plus, Receipt, Search, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
@@ -44,7 +44,7 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
 };
 
 const expenseSchema = z.object({
-  description: z.string().trim().min(2, 'Description is required'),
+  description: z.string().trim().min(2, 'Main title is required'),
   amount_bdt: z
     .string()
     .trim()
@@ -91,6 +91,58 @@ const reimburseSchema = z.object({
 });
 
 type ReimburseValues = z.infer<typeof reimburseSchema>;
+
+interface ParsedExpenseLine {
+  item: string;
+  amountPaisa: number | null;
+  raw: string;
+}
+
+/**
+ * Extracts optional itemized cost lines from multi-line expense descriptions
+ * (e.g. "Rice 10kg - 650", "Chicken: 320.50", "Potato 120 tk").
+ */
+function parseExpenseItemLines(notes: string | null | undefined): {
+  lines: ParsedExpenseLine[];
+  parsedSumPaisa: number;
+  numericLineCount: number;
+} {
+  if (!notes || !notes.trim()) {
+    return { lines: [], parsedSumPaisa: 0, numericLineCount: 0 };
+  }
+  const rawLines = notes
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const lines: ParsedExpenseLine[] = [];
+  let parsedSumPaisa = 0;
+  let numericLineCount = 0;
+
+  for (const raw of rawLines) {
+    const sepMatch = /^(.+?)(?:\s*[-:=–—]+\s*|\s+)(?:৳|tk|bdt)?\s*(\d+(?:\.\d{1,2})?)\s*(?:tk|taka|bdt|৳)?$/i.exec(
+      raw,
+    );
+    if (sepMatch) {
+      const itemLabel = sepMatch[1].trim();
+      const numStr = sepMatch[2];
+      try {
+        const paisa = parseBdtToPaisa(numStr);
+        if (paisa > 0 && itemLabel.length > 0) {
+          lines.push({ item: itemLabel, amountPaisa: paisa, raw });
+          parsedSumPaisa += paisa;
+          numericLineCount += 1;
+          continue;
+        }
+      } catch {
+        // Fall through to plain line
+      }
+    }
+    lines.push({ item: raw, amountPaisa: null, raw });
+  }
+
+  return { lines, parsedSumPaisa, numericLineCount };
+}
 
 function ExpenseFormModal({
   open,
@@ -163,7 +215,9 @@ function ExpenseFormModal({
 
   const watchedCategory = watch('category');
   const watchedSource = watch('payment_source');
+  const watchedNotes = watch('notes');
   const isFood = watchedCategory === 'food_market';
+  const parsedNotesSummary = useMemo(() => parseExpenseItemLines(watchedNotes), [watchedNotes]);
 
   const onSubmit = async (values: ExpenseValues) => {
     if (!currentMember) return;
@@ -239,17 +293,50 @@ function ExpenseFormModal({
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <FieldLabel htmlFor="exp-desc" label="Description" required error={errors.description?.message}>
+        <FieldLabel htmlFor="exp-desc" label="Main Title" required error={errors.description?.message}>
           <input
             id="exp-desc"
             {...register('description')}
-            placeholder="e.g., Rice 10kg, Chicken, Vegetables"
+            placeholder="e.g., Boro Bazar, Morning Market, Gas Cylinder"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
         </FieldLabel>
 
+        <FieldLabel
+          htmlFor="exp-notes"
+          label="Description (Itemized Breakdown — What Cost How Much)"
+          hint="Write each item and cost on a new line to see an itemized breakdown & subtotal."
+        >
+          <textarea
+            id="exp-notes"
+            rows={4}
+            {...register('notes')}
+            placeholder={'Rice 10kg - 650\nChicken 1.5kg - 320\nVegetables & Spices - 140'}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          {parsedNotesSummary.numericLineCount > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs text-teal-900">
+              <span>
+                Detected <strong>{parsedNotesSummary.numericLineCount}</strong> item costs · Subtotal:{' '}
+                <strong className="font-mono-num">{formatBdt(parsedNotesSummary.parsedSumPaisa)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setValue('amount_bdt', (parsedNotesSummary.parsedSumPaisa / 100).toFixed(2), {
+                    shouldValidate: true,
+                  })
+                }
+                className="rounded-md bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800"
+              >
+                Use Total ({formatBdt(parsedNotesSummary.parsedSumPaisa)})
+              </button>
+            </div>
+          )}
+        </FieldLabel>
+
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FieldLabel htmlFor="exp-amt" label="Amount (BDT)" required error={errors.amount_bdt?.message}>
+          <FieldLabel htmlFor="exp-amt" label="Total Amount (BDT)" required error={errors.amount_bdt?.message}>
             <input
               id="exp-amt"
               {...register('amount_bdt')}
@@ -345,39 +432,28 @@ function ExpenseFormModal({
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FieldLabel htmlFor="exp-notes" label="Notes">
+        <FieldLabel htmlFor="exp-receipt" label="Optional Receipt Attachment">
+          <div className="flex items-center gap-2">
             <input
-              id="exp-notes"
-              {...register('notes')}
-              placeholder="Itemized breakdown or bazar notes"
+              id="exp-receipt"
+              {...register('receipt_path')}
+              placeholder="Receipt filename or URL"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </FieldLabel>
-
-          <FieldLabel htmlFor="exp-receipt" label="Optional Receipt Attachment">
-            <div className="flex items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              <Paperclip className="h-3.5 w-3.5" />
               <input
-                id="exp-receipt"
-                {...register('receipt_path')}
-                placeholder="Receipt filename or URL"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                type="file"
+                accept="image/*,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) setValue('receipt_path', file.name);
+                }}
               />
-              <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
-                <Paperclip className="h-3.5 w-3.5" />
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) setValue('receipt_path', file.name);
-                  }}
-                />
-              </label>
-            </div>
-          </FieldLabel>
-        </div>
+            </label>
+          </div>
+        </FieldLabel>
 
         {editingExpense && (
           <FieldLabel htmlFor="exp-reason" label="Correction Reason" required>
@@ -532,6 +608,138 @@ function PayReimbursementModal({
   );
 }
 
+function ExpenseDetailsModal({
+  expense,
+  memberNameMap,
+  canEdit,
+  onEdit,
+  onClose,
+}: {
+  expense: Expense | null;
+  memberNameMap: Map<string, string>;
+  canEdit: boolean;
+  onEdit: (expense: Expense) => void;
+  onClose: () => void;
+}) {
+  if (!expense) return null;
+  const parsed = parseExpenseItemLines(expense.notes);
+
+  return (
+    <Modal
+      open={Boolean(expense)}
+      onClose={onClose}
+      title={expense.description}
+      description={`${expense.expense_code} · ${expense.expense_date}`}
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={expense.is_food_eligible ? 'teal' : 'indigo'}>
+            {CATEGORY_LABELS[expense.category]}
+          </Badge>
+          {expense.payment_source === 'central_fund' ? (
+            <Badge tone="slate">Central Mess Fund</Badge>
+          ) : (
+            <Badge tone="amber">
+              Paid Personally by {memberNameMap.get(expense.paid_by_member_id ?? '') ?? 'Member'}
+            </Badge>
+          )}
+          <Badge
+            tone={
+              expense.is_reversed
+                ? 'rose'
+                : expense.approval_status === 'pending'
+                  ? 'amber'
+                  : expense.approval_status === 'rejected'
+                    ? 'rose'
+                    : 'emerald'
+            }
+          >
+            {expense.is_reversed ? 'Reversed' : expense.approval_status}
+          </Badge>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Itemized Description Breakdown
+          </p>
+
+          {parsed.lines.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No itemized breakdown was added in the description box for this expense.
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-200/80 rounded-lg border border-slate-200 bg-white">
+              {parsed.lines.map((line, index) => (
+                <li
+                  key={`${index}-${line.raw}`}
+                  className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                >
+                  <span className="text-slate-800">
+                    <span className="font-mono-num mr-2 text-xs text-slate-400">
+                      {String(index + 1).padStart(2, '0')}.
+                    </span>
+                    {line.item}
+                  </span>
+                  <span className="font-mono-num shrink-0 font-medium text-slate-900">
+                    {line.amountPaisa !== null ? formatBdt(line.amountPaisa) : '—'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {parsed.numericLineCount > 0 && parsed.parsedSumPaisa !== expense.amount_paisa && (
+            <div className="mt-2 flex items-center justify-between px-1 text-xs text-slate-500">
+              <span>Itemized lines subtotal ({parsed.numericLineCount} priced items)</span>
+              <span className="font-mono-num">{formatBdt(parsed.parsedSumPaisa)}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3">
+          <span className="text-sm font-semibold text-teal-900">Total Bazar / Expense Cost</span>
+          <span className="font-mono-num text-lg font-bold text-teal-900">
+            {formatBdt(expense.amount_paisa)}
+          </span>
+        </div>
+
+        {expense.receipt_path && (
+          <div className="text-xs text-slate-600">
+            <span className="font-semibold">Receipt:</span> {expense.receipt_path}
+          </div>
+        )}
+
+        {expense.is_reversed && expense.reversal_reason && (
+          <AlertBanner
+            tone="warning"
+            title="Expense Reversed"
+            description={`Reason: ${expense.reversal_reason}`}
+          />
+        )}
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+          {canEdit && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                onClose();
+                onEdit(expense);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit / Correct
+            </Button>
+          )}
+          <Button type="button" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function ExpensesPage({
   activeMonthId,
   members,
@@ -549,6 +757,7 @@ export function ExpensesPage({
   const [statusFilter, setStatusFilter] = useState<'all' | 'posted' | 'reversed'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
   const [reverseExpenseTarget, setReverseExpenseTarget] = useState<Expense | null>(null);
   const [reverseReimbTarget, setReverseReimbTarget] = useState<ReimbursementPayout | null>(null);
   const [reimburseTarget, setReimburseTarget] = useState<{
@@ -816,16 +1025,30 @@ export function ExpensesPage({
                   {
                     key: 'desc',
                     header: 'Expense',
-                    render: (e) => (
-                      <div>
-                        <span className="font-semibold text-slate-900">{e.description}</span>
-                        <span className="font-mono-num block text-[11px] text-slate-400">
-                          {e.expense_code} · {e.expense_date}
-                          {e.receipt_path ? ` · 📎 ${e.receipt_path}` : ''}
-                        </span>
-                        {e.notes && <span className="block text-xs text-slate-500">{e.notes}</span>}
-                      </div>
-                    ),
+                    render: (e) => {
+                      const parsed = parseExpenseItemLines(e.notes);
+                      return (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setDetailExpense(e)}
+                            className="text-left font-semibold text-slate-900 hover:text-teal-700 hover:underline"
+                          >
+                            {e.description}
+                          </button>
+                          <span className="font-mono-num block text-[11px] text-slate-400">
+                            {e.expense_code} · {e.expense_date}
+                            {e.receipt_path ? ` · 📎 ${e.receipt_path}` : ''}
+                          </span>
+                          {parsed.lines.length > 0 && (
+                            <span className="block max-w-xs truncate text-xs text-slate-500">
+                              {parsed.lines.length} item line{parsed.lines.length > 1 ? 's' : ''} ·{' '}
+                              {parsed.lines[0]?.raw}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    },
                   },
                   {
                     key: 'cat',
@@ -877,52 +1100,62 @@ export function ExpensesPage({
                     key: 'actions',
                     header: 'Actions',
                     align: 'right',
-                    render: (e) =>
-                      !isClosed &&
-                      !e.is_reversed &&
-                      isPrivileged && (
-                        <div className="flex justify-end gap-1">
-                          {e.approval_status === 'pending' && (
-                            <>
-                              <button
-                                type="button"
-                                aria-label={`Approve ${e.expense_code}`}
-                                onClick={() => approveMutation.mutate({ id: e.id, approve: true })}
-                                className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Reject ${e.expense_code}`}
-                                onClick={() => approveMutation.mutate({ id: e.id, approve: false })}
-                                className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            aria-label={`Edit expense ${e.expense_code}`}
-                            onClick={() => {
-                              setEditingExpense(e);
-                              setModalOpen(true);
-                            }}
-                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Reverse expense ${e.expense_code}`}
-                            onClick={() => setReverseExpenseTarget(e)}
-                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ),
+                    render: (e) => (
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          aria-label={`See details ${e.expense_code}`}
+                          onClick={() => setDetailExpense(e)}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>See Details</span>
+                        </button>
+                        {!isClosed && !e.is_reversed && isPrivileged && (
+                          <>
+                            {e.approval_status === 'pending' && (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-label={`Approve ${e.expense_code}`}
+                                  onClick={() => approveMutation.mutate({ id: e.id, approve: true })}
+                                  className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Reject ${e.expense_code}`}
+                                  onClick={() => approveMutation.mutate({ id: e.id, approve: false })}
+                                  className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Edit expense ${e.expense_code}`}
+                              onClick={() => {
+                                setEditingExpense(e);
+                                setModalOpen(true);
+                              }}
+                              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Reverse expense ${e.expense_code}`}
+                              onClick={() => setReverseExpenseTarget(e)}
+                              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ),
                   },
                 ]}
               />
@@ -1018,6 +1251,17 @@ export function ExpensesPage({
           setModalOpen(false);
           setEditingExpense(null);
         }}
+      />
+
+      <ExpenseDetailsModal
+        expense={detailExpense}
+        memberNameMap={memberNameMap}
+        canEdit={Boolean(!isClosed && detailExpense && !detailExpense.is_reversed && isPrivileged)}
+        onEdit={(exp) => {
+          setEditingExpense(exp);
+          setModalOpen(true);
+        }}
+        onClose={() => setDetailExpense(null)}
       />
 
       <PayReimbursementModal
