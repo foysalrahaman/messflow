@@ -44,7 +44,7 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
 };
 
 const expenseSchema = z.object({
-  description: z.string().trim().min(2, 'Main title is required'),
+  description: z.string().trim().min(2, 'Title is required'),
   amount_bdt: z
     .string()
     .trim()
@@ -285,40 +285,38 @@ function ExpenseFormModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={editingExpense ? `Correct Expense: ${editingExpense.expense_code}` : 'Record Expense'}
+      title={editingExpense ? `Edit Expense · ${editingExpense.expense_code}` : 'New Expense'}
       description={
         editingExpense
-          ? 'Atomically reverses the original expense and creates a corrected replacement.'
-          : 'Food expenses drive the Mill Rate. Personal payments create reimbursement payables (not fake deposits).'
+          ? 'Updates replace the prior entry cleanly in the audit trail.'
+          : undefined
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <FieldLabel htmlFor="exp-desc" label="Main Title" required error={errors.description?.message}>
+        <FieldLabel htmlFor="exp-desc" label="Title" required error={errors.description?.message}>
           <input
             id="exp-desc"
             {...register('description')}
-            placeholder="e.g., Boro Bazar, Morning Market, Gas Cylinder"
+            placeholder="e.g., Boro Bazar"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
         </FieldLabel>
 
-        <FieldLabel
-          htmlFor="exp-notes"
-          label="Description (Itemized Breakdown — What Cost How Much)"
-          hint="Write each item and cost on a new line to see an itemized breakdown & subtotal."
-        >
+        <FieldLabel htmlFor="exp-notes" label="Description">
           <textarea
             id="exp-notes"
             rows={4}
             {...register('notes')}
-            placeholder={'Rice 10kg - 650\nChicken 1.5kg - 320\nVegetables & Spices - 140'}
+            placeholder={'Rice 10kg - 650\nChicken - 320\nVegetables - 140'}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           {parsedNotesSummary.numericLineCount > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs text-teal-900">
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
               <span>
-                Detected <strong>{parsedNotesSummary.numericLineCount}</strong> item costs · Subtotal:{' '}
-                <strong className="font-mono-num">{formatBdt(parsedNotesSummary.parsedSumPaisa)}</strong>
+                {parsedNotesSummary.numericLineCount} items ·{' '}
+                <strong className="font-mono-num text-slate-900">
+                  {formatBdt(parsedNotesSummary.parsedSumPaisa)}
+                </strong>
               </span>
               <button
                 type="button"
@@ -329,14 +327,14 @@ function ExpenseFormModal({
                 }
                 className="rounded-md bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800"
               >
-                Use Total ({formatBdt(parsedNotesSummary.parsedSumPaisa)})
+                Apply to Amount ({formatBdt(parsedNotesSummary.parsedSumPaisa)})
               </button>
             </div>
           )}
         </FieldLabel>
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FieldLabel htmlFor="exp-amt" label="Total Amount (BDT)" required error={errors.amount_bdt?.message}>
+          <FieldLabel htmlFor="exp-amt" label="Amount (BDT)" required error={errors.amount_bdt?.message}>
             <input
               id="exp-amt"
               {...register('amount_bdt')}
@@ -345,7 +343,7 @@ function ExpenseFormModal({
             />
           </FieldLabel>
 
-          <FieldLabel htmlFor="exp-date" label="Expense Date" required error={errors.expense_date?.message}>
+          <FieldLabel htmlFor="exp-date" label="Date" required error={errors.expense_date?.message}>
             <input
               id="exp-date"
               type="date"
@@ -360,7 +358,7 @@ function ExpenseFormModal({
             htmlFor="exp-cat"
             label="Category"
             required
-            hint={isFood ? 'Enters Live Mill Rate pool' : 'Allocated via Household rule'}
+            hint={isFood ? 'Included in Mill Rate' : 'Shared bill'}
           >
             <select
               id="exp-cat"
@@ -401,8 +399,8 @@ function ExpenseFormModal({
             required
             hint={
               watchedSource === 'personal_member'
-                ? 'Creates a reimbursement payable; central cash untouched until paid.'
-                : 'Deducts Central Mess Fund cash immediately.'
+                ? 'Reimbursable from mess fund'
+                : 'Deducted from mess cash'
             }
           >
             <select
@@ -410,8 +408,8 @@ function ExpenseFormModal({
               {...register('payment_source')}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
-              <option value="central_fund">Central Mess Fund</option>
-              <option value="personal_member">Paid Personally by Member</option>
+              <option value="central_fund">Mess Fund</option>
+              <option value="personal_member">Personal Payment</option>
             </select>
           </FieldLabel>
 
@@ -432,12 +430,12 @@ function ExpenseFormModal({
           )}
         </div>
 
-        <FieldLabel htmlFor="exp-receipt" label="Optional Receipt Attachment">
+        <FieldLabel htmlFor="exp-receipt" label="Receipt (Optional)">
           <div className="flex items-center gap-2">
             <input
               id="exp-receipt"
               {...register('receipt_path')}
-              placeholder="Receipt filename or URL"
+              placeholder="Filename or link"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
@@ -472,12 +470,12 @@ function ExpenseFormModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" loading={isSubmitting}>
-            {editingExpense ? 'Save Corrected Expense' : 'Record Expense'}
+            {editingExpense ? 'Save Changes' : 'Save Expense'}
           </Button>
         </div>
       </form>
@@ -660,12 +658,12 @@ function ExpenseDetailsModal({
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Itemized Description Breakdown
+            Item Breakdown
           </p>
 
           {parsed.lines.length === 0 ? (
             <p className="text-sm text-slate-500">
-              No itemized breakdown was added in the description box for this expense.
+              No breakdown recorded.
             </p>
           ) : (
             <ul className="divide-y divide-slate-200/80 rounded-lg border border-slate-200 bg-white">
@@ -690,14 +688,14 @@ function ExpenseDetailsModal({
 
           {parsed.numericLineCount > 0 && parsed.parsedSumPaisa !== expense.amount_paisa && (
             <div className="mt-2 flex items-center justify-between px-1 text-xs text-slate-500">
-              <span>Itemized lines subtotal ({parsed.numericLineCount} priced items)</span>
+              <span>Items Subtotal ({parsed.numericLineCount})</span>
               <span className="font-mono-num">{formatBdt(parsed.parsedSumPaisa)}</span>
             </div>
           )}
         </div>
 
         <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3">
-          <span className="text-sm font-semibold text-teal-900">Total Bazar / Expense Cost</span>
+          <span className="text-sm font-semibold text-teal-900">Total Amount</span>
           <span className="font-mono-num text-lg font-bold text-teal-900">
             {formatBdt(expense.amount_paisa)}
           </span>
@@ -960,7 +958,7 @@ export function ExpensesPage({
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search description, code, payer..."
+                  placeholder="Search title, code, or member..."
                   className="w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm"
                 />
               </div>
@@ -1042,8 +1040,7 @@ export function ExpensesPage({
                           </span>
                           {parsed.lines.length > 0 && (
                             <span className="block max-w-xs truncate text-xs text-slate-500">
-                              {parsed.lines.length} item line{parsed.lines.length > 1 ? 's' : ''} ·{' '}
-                              {parsed.lines[0]?.raw}
+                              {parsed.lines.length} {parsed.lines.length === 1 ? 'item' : 'items'}
                             </span>
                           )}
                         </div>
