@@ -68,12 +68,12 @@ export function AppShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#f4f6fb] text-slate-900 lg:flex print:block print:bg-white">
-      {/* Desktop Collapsible Sidebar */}
+    <div className="min-h-screen overflow-x-clip bg-[#f4f6fb] text-slate-900 lg:flex print:block print:bg-white">
+      {/* Desktop Collapsible Fixed-Height Sidebar */}
       <aside
         aria-label="Desktop sidebar"
         className={cn(
-          'hidden lg:flex lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200/75 lg:bg-[#fafbfe] lg:transition-[width] lg:duration-200 print:hidden',
+          'hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200/75 lg:bg-[#fafbfe] lg:transition-[width] lg:duration-200 print:hidden',
           sidebarCollapsed ? 'lg:w-18' : 'lg:w-60',
         )}
       >
@@ -109,7 +109,7 @@ export function AppShell({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label="Primary">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-2" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
