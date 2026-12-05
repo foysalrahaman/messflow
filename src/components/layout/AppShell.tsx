@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Crop,
   History,
   Landmark,
   LayoutDashboard,
@@ -36,6 +37,7 @@ import { formatMonthLabel, getCurrentMonthId, shiftMonthId } from '@/lib/calenda
 import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
 import { Badge, Button, FieldLabel, Modal, cn } from '@/components/ui/Primitives';
+import { AvatarCropper } from '@/components/AvatarCropper';
 
 interface NavItem {
   to: string;
@@ -146,6 +148,7 @@ export function AppShell({
   const [profPhone, setProfPhone] = useState('');
   const [profRoom, setProfRoom] = useState('');
   const [profAvatar, setProfAvatar] = useState<string | null>(null);
+  const [cropSource, setCropSource] = useState<string | null>(null);
   const [profError, setProfError] = useState<string | null>(null);
   const [profSaving, setProfSaving] = useState(false);
 
@@ -156,6 +159,7 @@ export function AppShell({
     setProfPhone(currentMember.phone ?? '');
     setProfRoom(currentMember.room_number ?? '');
     setProfAvatar(currentMember.avatar_url ?? null);
+    setCropSource(null);
     setProfError(null);
     setProfileOpen(true);
   };
@@ -1122,55 +1126,77 @@ export function AppShell({
             }
           }}
         >
-          <div className="flex items-center gap-4">
-            {profAvatar ? (
-              <img
-                src={profAvatar}
-                alt="Profile preview"
-                className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-[#762BFF]/40"
-              />
-            ) : (
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-700">
-                {profDisplayName.slice(0, 1).toUpperCase() || 'M'}
-              </div>
-            )}
-            <div className="space-y-1.5 text-xs">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
-                <Camera className="h-3.5 w-3.5 text-[#762BFF]" />
-                <span>Upload Photo (Max 1 MB)</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    if (file.size > 1024 * 1024) {
-                      setProfError('Profile picture must be 1 MB or smaller.');
-                      return;
-                    }
-                    setProfError(null);
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      if (typeof reader.result === 'string') {
-                        setProfAvatar(reader.result);
-                      }
-                    };
-                    reader.readAsDataURL(file);
-                  }}
+          {cropSource ? (
+            <AvatarCropper
+              imageSrc={cropSource}
+              onCancel={() => setCropSource(null)}
+              onApply={(cropped) => {
+                setProfAvatar(cropped);
+                setCropSource(null);
+              }}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-4">
+              {profAvatar ? (
+                <img
+                  src={profAvatar}
+                  alt="Profile preview"
+                  className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-[#762BFF]/40"
                 />
-              </label>
-              {profAvatar && (
-                <button
-                  type="button"
-                  onClick={() => setProfAvatar(null)}
-                  className="ml-2 text-[11px] font-semibold text-rose-600 hover:underline"
-                >
-                  Remove
-                </button>
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-700">
+                  {profDisplayName.slice(0, 1).toUpperCase() || 'M'}
+                </div>
               )}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
+                  <Camera className="h-3.5 w-3.5 text-[#762BFF]" />
+                  <span>Upload Photo (Max 1 MB)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      if (file.size > 1024 * 1024) {
+                        setProfError('Profile picture must be 1 MB or smaller.');
+                        return;
+                      }
+                      setProfError(null);
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          setCropSource(reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+                {profAvatar && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCropSource(profAvatar)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-100"
+                    >
+                      <Crop className="h-3 w-3" />
+                      Crop / Adjust
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setProfAvatar(null)}
+                      className="text-[11px] font-semibold text-rose-600 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel htmlFor="prof-display" label="Nickname (ডাক নাম)" required>
