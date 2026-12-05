@@ -77,6 +77,14 @@ export class SupabaseMessRepository implements MessRepository {
       .select('*')
       .order('sort_order', { ascending: true })
       .order('display_name', { ascending: true });
+    if (error && /sort_order/i.test(error.message)) {
+      const fallback = await supabase
+        .from('members')
+        .select('*')
+        .order('display_name', { ascending: true });
+      if (fallback.error) throw new Error(fallback.error.message);
+      return (fallback.data ?? []) as Member[];
+    }
     if (error) throw new Error(error.message);
     return (data ?? []) as Member[];
   }
