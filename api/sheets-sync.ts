@@ -179,14 +179,31 @@ export default async function handler(
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: actorMember } = await adminClient
+  let { data: actorMember, error: memberErr } = await adminClient
     .from('members')
     .select('id, role')
     .eq('auth_user_id', authResult.userId)
-    .single();
+    .maybeSingle();
+
+  if (!actorMember && anonKey) {
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const fallbackMember = await userClient
+      .from('members')
+      .select('id, role')
+      .eq('auth_user_id', authResult.userId)
+      .maybeSingle();
+    if (fallbackMember.data) {
+      actorMember = fallbackMember.data;
+      memberErr = null;
+    }
+  }
 
   if (!actorMember || !['admin', 'manager'].includes(actorMember.role)) {
-    res.status(403).json({ error: 'Only admins or managers can trigger Google Sheets sync.' });
+    const reason = memberErr?.message ? ` (${memberErr.message})` : !actorMember ? ' (member record not found)' : ` (role=${actorMember.role})`;
+    res.status(403).json({ error: `Only admins or managers can trigger Google Sheets sync${reason}.` });
     return;
   }
 
