@@ -392,13 +392,30 @@ export function MealsPage({
                     >
                       <ChevronRight className="h-4 w-4" />
                     </Button>
+                    {calendarDays.some((d) => d.date === todayStr) && safeDate !== todayStr && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setSelectedDate(todayStr)}
+                      >
+                        Today
+                      </Button>
+                    )}
                   </div>
                 </FieldLabel>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <span>
-                  {selectedDayMeta?.weekday} · Guest units on this date:{' '}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
+                  {selectedDayMeta?.weekday} · Regular:{' '}
+                  <strong className="font-mono-num text-[#762BFF]">
+                    {formatMealUnits(
+                      (monthData?.mealEntries ?? [])
+                        .filter((e) => e.meal_date === safeDate && e.is_active)
+                        .reduce((acc, e) => acc + e.units_milli, 0),
+                    )}
+                  </strong>
+                  {' · '}Guest:{' '}
                   <strong className="font-mono-num text-slate-900">
                     {formatMealUnits(selectedDayGuests.reduce((acc, g) => acc + g.units_milli, 0))}
                   </strong>
@@ -415,39 +432,79 @@ export function MealsPage({
               description="Activate or add members in the Members screen to track daily meals."
             />
           ) : (
-            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-              {displayMembers.map((member) => {
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {displayMembers.map((member, mIdx) => {
                 const editable = canEditMemberMeals(member.id);
-                const bActive = Boolean(entryMap.get(`${member.id}:${safeDate}:breakfast`)?.is_active);
-                const lActive = Boolean(entryMap.get(`${member.id}:${safeDate}:lunch`)?.is_active);
-                const dActive = Boolean(entryMap.get(`${member.id}:${safeDate}:dinner`)?.is_active);
+                const bEntry = entryMap.get(`${member.id}:${safeDate}:breakfast`);
+                const lEntry = entryMap.get(`${member.id}:${safeDate}:lunch`);
+                const dEntry = entryMap.get(`${member.id}:${safeDate}:dinner`);
+                const bActive = Boolean(bEntry?.is_active);
+                const lActive = Boolean(lEntry?.is_active);
+                const dActive = Boolean(dEntry?.is_active);
                 const dayMilli =
-                  (bActive ? (entryMap.get(`${member.id}:${safeDate}:breakfast`)?.units_milli ?? 1000) : 0) +
-                  (lActive ? (entryMap.get(`${member.id}:${safeDate}:lunch`)?.units_milli ?? 1000) : 0) +
-                  (dActive ? (entryMap.get(`${member.id}:${safeDate}:dinner`)?.units_milli ?? 1000) : 0);
+                  (bActive ? (bEntry?.units_milli ?? 1000) : 0) +
+                  (lActive ? (lEntry?.units_milli ?? 1000) : 0) +
+                  (dActive ? (dEntry?.units_milli ?? 1000) : 0);
+                const avatarTones = [
+                  'bg-violet-100 text-violet-700',
+                  'bg-blue-100 text-blue-700',
+                  'bg-emerald-100 text-emerald-700',
+                  'bg-amber-100 text-amber-800',
+                ];
 
                 return (
-                  <Card key={member.id} className="p-4">
+                  <Card
+                    key={member.id}
+                    className={cn(
+                      'p-4 transition-all',
+                      dayMilli > 0
+                        ? 'border-emerald-200/80 shadow-xs'
+                        : 'border-slate-200/80',
+                    )}
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-base font-semibold text-slate-900">
-                            {member.display_name}
-                          </h2>
-                          {!member.is_active && <Badge tone="amber">Inactive</Badge>}
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {member.avatar_url ? (
+                          <img
+                            src={member.avatar_url}
+                            alt={member.display_name}
+                            className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-violet-200"
+                          />
+                        ) : (
+                          <div
+                            className={cn(
+                              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold',
+                              avatarTones[mIdx % avatarTones.length],
+                            )}
+                          >
+                            {member.display_name.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h2 className="truncate text-sm font-bold text-slate-900 sm:text-base">
+                              {member.display_name}
+                            </h2>
+                            {!member.is_active && <Badge tone="amber">Inactive</Badge>}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                'font-mono-num inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold',
+                                dayMilli > 0
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-500',
+                              )}
+                            >
+                              {formatMealUnits(dayMilli)} units today
+                            </span>
+                          </div>
                         </div>
-                        <p className="text-xs text-slate-500">
-                          Date units:{' '}
-                          <span className="font-mono-num font-semibold text-slate-800">
-                            {formatMealUnits(dayMilli)}
-                          </span>
-                        </p>
                       </div>
 
-                      <div className="flex gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="secondary"
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
                           disabled={!editable || isSaving}
                           onClick={() =>
                             bulkMutation.mutate({
@@ -456,12 +513,12 @@ export function MealsPage({
                               mode: 'all',
                             })
                           }
+                          className="cursor-pointer rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-[11px] font-semibold text-violet-800 transition-colors hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           All Meals
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
+                        </button>
+                        <button
+                          type="button"
                           disabled={!editable || isSaving}
                           onClick={() =>
                             bulkMutation.mutate({
@@ -470,45 +527,106 @@ export function MealsPage({
                               mode: 'none',
                             })
                           }
+                          className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           No Meals
-                        </Button>
+                        </button>
                       </div>
                     </div>
 
-                    <div className="mt-3 grid grid-cols-3 gap-2">
+                    <div className="mt-3.5 grid grid-cols-3 gap-2">
                       {(
                         [
-                          { slot: 'breakfast', label: 'Breakfast', active: bActive },
-                          { slot: 'lunch', label: 'Lunch', active: lActive },
-                          { slot: 'dinner', label: 'Dinner', active: dActive },
+                          {
+                            slot: 'breakfast',
+                            label: 'Breakfast',
+                            emoji: '🌅',
+                            active: bActive,
+                            units: bEntry?.units_milli ?? 1000,
+                          },
+                          {
+                            slot: 'lunch',
+                            label: 'Lunch',
+                            emoji: '🍛',
+                            active: lActive,
+                            units: lEntry?.units_milli ?? 1000,
+                          },
+                          {
+                            slot: 'dinner',
+                            label: 'Dinner',
+                            emoji: '🌙',
+                            active: dActive,
+                            units: dEntry?.units_milli ?? 1000,
+                          },
                         ] as const
                       ).map((item) => (
-                        <button
-                          key={item.slot}
-                          type="button"
-                          disabled={!editable || isSaving}
-                          aria-pressed={item.active}
-                          aria-label={`${member.display_name} ${item.label}`}
-                          onClick={() =>
-                            mealMutation.mutate({
-                              mealDate: safeDate,
-                              memberId: member.id,
-                              slot: item.slot,
-                              isActive: !item.active,
-                              unitsMilliOverride: !item.active ? 1000 : undefined,
-                            })
-                          }
-                          className={cn(
-                            'flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                            item.active
-                              ? 'border-teal-600 bg-teal-50 text-teal-800'
-                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
+                        <div key={item.slot} className="flex flex-col gap-1">
+                          <button
+                            type="button"
+                            disabled={!editable || isSaving}
+                            aria-pressed={item.active}
+                            aria-label={`${member.display_name} ${item.label}`}
+                            onClick={() =>
+                              mealMutation.mutate({
+                                mealDate: safeDate,
+                                memberId: member.id,
+                                slot: item.slot,
+                                isActive: !item.active,
+                                unitsMilliOverride: !item.active ? 1000 : undefined,
+                              })
+                            }
+                            className={cn(
+                              'flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2 text-xs font-semibold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50',
+                              item.active
+                                ? 'border-emerald-500/80 bg-emerald-50/90 text-emerald-900 shadow-xs ring-1 ring-emerald-500/20'
+                                : 'border-slate-200 bg-slate-50/80 text-slate-600 hover:border-violet-300 hover:bg-violet-50/50 hover:text-slate-900',
+                            )}
+                          >
+                            <div className="flex items-center gap-1">
+                              <span className="text-sm">{item.emoji}</span>
+                              <span>{item.label}</span>
+                            </div>
+                            <span
+                              className={cn(
+                                'mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold',
+                                item.active
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-200/80 text-slate-500',
+                              )}
+                            >
+                              {item.active ? (item.units === 500 ? 'HALF (0.5)' : 'ON (1.0)') : 'OFF'}
+                            </span>
+                          </button>
+
+                          {item.active && editable && (
+                            <div className="flex justify-center gap-1">
+                              {[500, 1000].map((u) => (
+                                <button
+                                  key={u}
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() =>
+                                    mealMutation.mutate({
+                                      mealDate: safeDate,
+                                      memberId: member.id,
+                                      slot: item.slot,
+                                      isActive: true,
+                                      unitsMilliOverride: u,
+                                    })
+                                  }
+                                  className={cn(
+                                    'flex-1 cursor-pointer rounded-md border py-0.5 text-[10px] font-bold transition-colors',
+                                    item.units === u
+                                      ? 'border-[#762BFF] bg-[#762BFF] text-white'
+                                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100',
+                                  )}
+                                >
+                                  {u === 500 ? '½ Half' : '1 Full'}
+                                </button>
+                              ))}
+                            </div>
                           )}
-                        >
-                          <span>{item.label}</span>
-                          <span className="mt-0.5 text-[10px]">{item.active ? 'ON' : 'OFF'}</span>
-                        </button>
+                        </div>
                       ))}
                     </div>
 
