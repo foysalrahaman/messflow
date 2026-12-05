@@ -594,38 +594,9 @@ export function MealsPage({
                                   : 'bg-slate-200/80 text-slate-500',
                               )}
                             >
-                              {item.active ? (item.units === 500 ? 'HALF (0.5)' : 'ON (1.0)') : 'OFF'}
+                              {item.active ? 'ON' : 'OFF'}
                             </span>
                           </button>
-
-                          {item.active && editable && (
-                            <div className="flex justify-center gap-1">
-                              {[500, 1000].map((u) => (
-                                <button
-                                  key={u}
-                                  type="button"
-                                  disabled={isSaving}
-                                  onClick={() =>
-                                    mealMutation.mutate({
-                                      mealDate: safeDate,
-                                      memberId: member.id,
-                                      slot: item.slot,
-                                      isActive: true,
-                                      unitsMilliOverride: u,
-                                    })
-                                  }
-                                  className={cn(
-                                    'flex-1 cursor-pointer rounded-md border py-0.5 text-[10px] font-bold transition-colors',
-                                    item.units === u
-                                      ? 'border-[#762BFF] bg-[#762BFF] text-white'
-                                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100',
-                                  )}
-                                >
-                                  {u === 500 ? '½ Half' : '1 Full'}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                         </div>
                       ))}
                     </div>
