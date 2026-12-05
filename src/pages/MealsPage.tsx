@@ -1040,7 +1040,11 @@ export function MealsPage({
                   return (
                     <tr
                       key={day.date}
-                      className={cn(day.isWeekend ? 'bg-slate-50/60' : 'bg-white')}
+                      className={cn(
+                        day.isWeekend
+                          ? 'bg-slate-50/60 dark:bg-[#192235]'
+                          : 'bg-white dark:bg-[#151C2C]',
+                      )}
                     >
                       <td className="whitespace-nowrap px-4 py-2 font-medium text-slate-800">
                         <span className="font-mono-num">{day.date.slice(8)}</span>{' '}

@@ -368,7 +368,7 @@ export function AppShell({
                     sidebarCollapsed && 'justify-center px-0',
                     isActive
                       ? 'bg-violet-100/80 font-semibold text-violet-800'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                      : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white',
                   )
                 }
               >

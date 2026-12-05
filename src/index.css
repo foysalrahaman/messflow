@@ -69,13 +69,18 @@ html.dark .bg-\[\#fafbfe\] {
 
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/80,
 html.dark .bg-slate-100,
 html.dark .bg-slate-100\/75,
 html.dark .bg-\[\#f8f9fd\],
 html.dark .bg-\[\#f6f7fb\],
-html.dark .bg-\[\#edf0f8\] {
+html.dark .bg-\[\#edf0f8\],
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover {
   background-color: #1C2538 !important;
 }
 
@@ -99,7 +104,9 @@ html.dark .from-\[\#F3EAFF\].to-\[\#E9DAFF\] {
 html.dark .text-slate-900,
 html.dark .text-slate-800,
 html.dark .text-\[\#17213A\],
-html.dark .text-\[\#151438\] {
+html.dark .text-\[\#151438\],
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-800:hover {
   color: #F1F5F9 !important;
 }
 
