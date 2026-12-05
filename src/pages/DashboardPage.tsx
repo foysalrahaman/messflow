@@ -1013,7 +1013,16 @@ export function DashboardPage({
                     key: 'cost',
                     header: 'Cost',
                     align: 'right',
-                    render: (m) => <CurrencyText paisa={m.totalLiabilityPaisa} />,
+                    render: (m) => (
+                      <div>
+                        <CurrencyText paisa={m.totalLiabilityPaisa} />
+                        {m.otherChargesPaisa > 0 && (
+                          <span className="block text-[10px] font-medium text-violet-600">
+                            incl. {formatBdt(m.otherChargesPaisa)} extra
+                          </span>
+                        )}
+                      </div>
+                    ),
                   },
                   {
                     key: 'net',

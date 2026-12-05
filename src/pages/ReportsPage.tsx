@@ -412,6 +412,7 @@ export function ReportsPage({
                   },
                   { key: 'food', header: 'Food Cost', align: 'right', render: (m) => <CurrencyText paisa={m.foodLiabilityPaisa} /> },
                   { key: 'hh', header: 'Household', align: 'right', render: (m) => <CurrencyText paisa={m.householdLiabilityPaisa} /> },
+                  { key: 'extra', header: 'Extra', align: 'right', render: (m) => <CurrencyText paisa={m.otherChargesPaisa} /> },
                   { key: 'net', header: 'Net Balance', align: 'right', render: (m) => <CurrencyText paisa={m.netBalancePaisa} colorSemantic /> },
                 ]}
               />

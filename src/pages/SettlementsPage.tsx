@@ -375,7 +375,7 @@ export function SettlementsPage({
                       <div>
                         <span className="font-semibold text-slate-900">{m.displayName}</span>
                         <span className="block text-xs text-slate-500">
-                          Liability {formatBdt(m.totalLiabilityPaisa)} · Guest {formatBdt(m.guestFoodLiabilityPaisa)} · HH {formatBdt(m.householdLiabilityPaisa)}
+                          Liability {formatBdt(m.totalLiabilityPaisa)} · Guest {formatBdt(m.guestFoodLiabilityPaisa)} · HH {formatBdt(m.householdLiabilityPaisa)} · Extra {formatBdt(m.otherChargesPaisa)}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
