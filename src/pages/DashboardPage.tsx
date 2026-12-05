@@ -29,7 +29,7 @@ import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { computeMonthAccounting, type MemberFinancialSummary } from '@/lib/accounting';
 import { formatMonthLabel, getMonthDates, shiftMonthId } from '@/lib/calendar';
 import { formatBdt, formatMealUnits, parseBdtToPaisa } from '@/lib/money';
-import type { ExpenseCategory, Member, PaymentMethod, PaymentSource } from '@/types/domain';
+import type { ExpenseCategory, MealSlot, Member, PaymentMethod, PaymentSource } from '@/types/domain';
 
 const AVATAR_TONES = [
   'bg-violet-100 text-violet-700',
@@ -181,8 +181,19 @@ export function DashboardPage({
   const [selectedDayIso, setSelectedDayIso] = useState<string | null>(null);
 
   const data = monthQuery.data;
+  const isMonthClosed = data?.month.status === 'closed';
   const householdRule = settingsQuery.data?.default_household_rule ?? 'equal_active';
   const targetRatePaisa = settingsQuery.data?.target_meal_rate_paisa ?? null;
+
+  const canEditMemberMeals = (memberId: string): boolean => {
+    if (!currentMember || isMonthClosed) return false;
+    if (currentMember.role === 'admin' || currentMember.role === 'manager') return true;
+    if (currentMember.role === 'member') {
+      const selfEditAllowed = settingsQuery.data?.member_self_meal_edit ?? true;
+      return selfEditAllowed && currentMember.id === memberId;
+    }
+    return false;
+  };
 
   useEffect(() => {
     if (prevMonthRef.current !== activeMonthId) {
@@ -191,6 +202,27 @@ export function DashboardPage({
       setMonthWelcomeOpen(true);
     }
   }, [activeMonthId, targetRatePaisa]);
+
+  const [mealSaveError, setMealSaveError] = useState<string | null>(null);
+
+  const todayMealMutation = useMutation({
+    mutationFn: async (vars: { memberId: string; slot: MealSlot; isActive: boolean }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.setMealEntry(
+        todayIso,
+        vars.memberId,
+        vars.slot,
+        vars.isActive,
+        currentMember.id,
+      );
+    },
+    onSuccess: async () => {
+      setMealSaveError(null);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+    },
+    onError: (err) => setMealSaveError(err instanceof Error ? err.message : 'Failed to update meal'),
+  });
 
   const targetMutation = useMutation({
     mutationFn: async (nextTargetPaisa: number | null) => {
@@ -344,24 +376,34 @@ export function DashboardPage({
   const maxDailyMeals = Math.max(1, ...dailyAnalytics.map((d) => d.totalUnitsMilli));
   const maxDailyRate = Math.max(1, ...dailyAnalytics.map((d) => d.runningMillRatePaisa));
   const todayMealsSummary = useMemo(() => {
-    if (!data) return { rows: [], guestUnitsMilli: 0 };
+    if (!data) return { rows: [], guestUnitsMilli: 0, regularUnitsMilli: 0 };
     const activeMembers = members.filter((m) => m.is_active);
+    let regularUnitsMilli = 0;
     const rows = activeMembers.map((m) => {
-      const b = data.mealEntries.some(
+      const bEntry = data.mealEntries.find(
         (e) => e.member_id === m.id && e.meal_date === todayIso && e.meal_slot === 'breakfast' && e.is_active,
       );
-      const l = data.mealEntries.some(
+      const lEntry = data.mealEntries.find(
         (e) => e.member_id === m.id && e.meal_date === todayIso && e.meal_slot === 'lunch' && e.is_active,
       );
-      const d = data.mealEntries.some(
+      const dEntry = data.mealEntries.find(
         (e) => e.member_id === m.id && e.meal_date === todayIso && e.meal_slot === 'dinner' && e.is_active,
       );
-      return { member: m, b, l, d };
+      const unitsMilli =
+        (bEntry?.units_milli ?? 0) + (lEntry?.units_milli ?? 0) + (dEntry?.units_milli ?? 0);
+      regularUnitsMilli += unitsMilli;
+      return {
+        member: m,
+        b: Boolean(bEntry),
+        l: Boolean(lEntry),
+        d: Boolean(dEntry),
+        unitsMilli,
+      };
     });
     const guestUnitsMilli = data.guestMealEntries
       .filter((g) => g.meal_date === todayIso && !g.is_voided)
       .reduce((acc, g) => acc + g.units_milli, 0);
-    return { rows, guestUnitsMilli };
+    return { rows, guestUnitsMilli, regularUnitsMilli };
   }, [data, members, todayIso]);
 
   const recentTransactions = useMemo(() => {
@@ -844,51 +886,98 @@ export function DashboardPage({
           <Card className="p-5">
             <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Today&apos;s Meals ({todayIso})</h2>
-                <p className="text-xs text-slate-500">
-                  Guest units today: <strong className="font-mono-num">{formatMealUnits(todayMealsSummary.guestUnitsMilli)}</strong>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">Today&apos;s Meals ({todayIso})</h2>
+                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                    Tap B / L / D to toggle
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Regular:{' '}
+                  <strong className="font-mono-num text-slate-700">
+                    {formatMealUnits(todayMealsSummary.regularUnitsMilli)}
+                  </strong>{' '}
+                  · Guest units today:{' '}
+                  <strong className="font-mono-num text-slate-700">
+                    {formatMealUnits(todayMealsSummary.guestUnitsMilli)}
+                  </strong>
                 </p>
               </div>
-              <Link to="/meals" className="text-xs font-semibold text-violet-700 hover:underline">
+              <Link
+                to="/meals"
+                className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-1 text-xs font-semibold text-violet-700 shadow-2xs transition hover:bg-violet-100"
+              >
                 Edit daily meals →
               </Link>
             </div>
+            {mealSaveError && (
+              <p className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                {mealSaveError}
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {todayMealsSummary.rows.map((r, i) => (
-                <div
-                  key={r.member.id}
-                  className="flex items-center justify-between rounded-2xl border border-slate-200/70 bg-[#f8f9fd] px-3.5 py-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${AVATAR_TONES[i % AVATAR_TONES.length]}`}
-                    >
-                      {r.member.display_name.slice(0, 1).toUpperCase()}
-                    </div>
-                    <span className="text-xs font-bold text-slate-900">{r.member.display_name}</span>
-                  </div>
-                  <div className="flex gap-1">
-                    {(
-                      [
-                        ['B', r.b],
-                        ['L', r.l],
-                        ['D', r.d],
-                      ] as const
-                    ).map(([label, on]) => (
-                      <span
-                        key={label}
-                        className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-bold ${
-                          on
-                            ? 'bg-violet-600 text-white shadow-2xs'
-                            : 'border border-slate-200 bg-white text-slate-400'
-                        }`}
+              {todayMealsSummary.rows.map((r, i) => {
+                const editable = canEditMemberMeals(r.member.id);
+                const slots: ReadonlyArray<{ short: 'B' | 'L' | 'D'; slot: MealSlot; name: string; on: boolean }> = [
+                  { short: 'B', slot: 'breakfast', name: 'Breakfast', on: r.b },
+                  { short: 'L', slot: 'lunch', name: 'Lunch', on: r.l },
+                  { short: 'D', slot: 'dinner', name: 'Dinner', on: r.d },
+                ];
+                return (
+                  <div
+                    key={r.member.id}
+                    className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-[#f8f9fd] px-3.5 py-2.5 transition hover:border-violet-200"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${AVATAR_TONES[i % AVATAR_TONES.length]}`}
                       >
-                        {label}
-                      </span>
-                    ))}
+                        {r.member.display_name.slice(0, 1).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block truncate text-xs font-bold text-slate-900">
+                          {r.member.display_name}
+                        </span>
+                        <span className="font-mono-num text-[10px] font-semibold text-slate-500">
+                          {formatMealUnits(r.unitsMilli)} {r.unitsMilli === 1000 ? 'meal' : 'meals'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 gap-1.5">
+                      {slots.map((item) => (
+                        <button
+                          key={item.slot}
+                          type="button"
+                          disabled={!editable || todayMealMutation.isPending}
+                          aria-pressed={item.on}
+                          aria-label={`${r.member.display_name} ${item.name} today`}
+                          title={
+                            editable
+                              ? `${item.name}: ${item.on ? 'ON (click to turn OFF)' : 'OFF (click to turn ON)'}`
+                              : isMonthClosed
+                                ? 'Month is closed'
+                                : 'Read-only'
+                          }
+                          onClick={() =>
+                            todayMealMutation.mutate({
+                              memberId: r.member.id,
+                              slot: item.slot,
+                              isActive: !item.on,
+                            })
+                          }
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-[11px] font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
+                            item.on
+                              ? 'bg-violet-600 text-white shadow-sm shadow-violet-600/25 hover:bg-violet-700'
+                              : 'border border-slate-200/90 bg-white text-slate-500 shadow-2xs hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700'
+                          }`}
+                        >
+                          {item.short}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
 
