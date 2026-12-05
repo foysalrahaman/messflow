@@ -40,6 +40,8 @@ export interface Member {
   left_on: string | null;
   initial_opening_balance_paisa: number;
   notes: string | null;
+  room_number?: string | null;
+  avatar_url?: string | null;
   created_at: string;
   updated_at: string;
 }

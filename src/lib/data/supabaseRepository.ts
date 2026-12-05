@@ -961,4 +961,23 @@ export class SupabaseMessRepository implements MessRepository {
       .eq('id', chargeId);
     if (error) throw new Error(error.message);
   }
+
+  async updateMyProfile(input: {
+    display_name: string;
+    full_name: string;
+    phone?: string | null;
+    room_number?: string | null;
+    avatar_url?: string | null;
+  }): Promise<Member> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_update_my_profile', {
+      p_display_name: input.display_name,
+      p_full_name: input.full_name,
+      p_phone: input.phone ?? null,
+      p_room_number: input.room_number ?? null,
+      p_avatar_url: input.avatar_url ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Member;
+  }
 }

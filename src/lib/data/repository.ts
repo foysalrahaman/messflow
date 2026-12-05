@@ -285,4 +285,14 @@ export interface MessRepository {
     actorMemberId: string,
   ): Promise<ExtraMemberCharge>;
   deleteExtraCharge(chargeId: string, actorMemberId: string): Promise<void>;
+  updateMyProfile(
+    input: {
+      display_name: string;
+      full_name: string;
+      phone?: string | null;
+      room_number?: string | null;
+      avatar_url?: string | null;
+    },
+    actorMemberId: string,
+  ): Promise<Member>;
 }

@@ -2163,4 +2163,30 @@ export class LocalMessRepository implements MessRepository {
     next.extraCharges = (next.extraCharges ?? []).filter((c) => c.id !== chargeId);
     this.save(next);
   }
+
+  async updateMyProfile(
+    input: {
+      display_name: string;
+      full_name: string;
+      phone?: string | null;
+      room_number?: string | null;
+      avatar_url?: string | null;
+    },
+    actorMemberId: string,
+  ): Promise<Member> {
+    const next = structuredClone(this.state);
+    const idx = next.members.findIndex((m) => m.id === actorMemberId);
+    if (idx === -1) throw new Error('Member profile not found.');
+    next.members[idx] = {
+      ...next.members[idx],
+      display_name: input.display_name.trim(),
+      full_name: input.full_name.trim(),
+      phone: input.phone?.trim() || null,
+      room_number: input.room_number?.trim() || null,
+      avatar_url: input.avatar_url || null,
+      updated_at: nowIso(),
+    };
+    this.save(next);
+    return structuredClone(next.members[idx]);
+  }
 }

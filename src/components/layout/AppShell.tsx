@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   CalendarDays,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +20,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PartyPopper,
+  Pencil,
   Receipt,
   Scale,
   Send,
@@ -34,7 +36,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { formatMonthLabel, getCurrentMonthId, shiftMonthId } from '@/lib/calendar';
 import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
-import { Badge, Button, Modal, cn } from '@/components/ui/Primitives';
+import { Badge, Button, FieldLabel, Modal, cn } from '@/components/ui/Primitives';
 
 interface NavItem {
   to: string;
@@ -122,7 +124,8 @@ export function AppShell({
   isDemoPreview?: boolean;
   children: React.ReactNode;
 }) {
-  const { repository, currentMember, isDemoMode, signOut, switchDemoMember } = useAuth();
+  const { repository, currentMember, isDemoMode, signOut, switchDemoMember, refreshProfile } =
+    useAuth();
   const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -133,6 +136,25 @@ export function AppShell({
   const [noticeTargetId, setNoticeTargetId] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profDisplayName, setProfDisplayName] = useState('');
+  const [profFullName, setProfFullName] = useState('');
+  const [profPhone, setProfPhone] = useState('');
+  const [profRoom, setProfRoom] = useState('');
+  const [profAvatar, setProfAvatar] = useState<string | null>(null);
+  const [profError, setProfError] = useState<string | null>(null);
+  const [profSaving, setProfSaving] = useState(false);
+
+  const openProfileModal = () => {
+    if (!currentMember) return;
+    setProfDisplayName(currentMember.display_name);
+    setProfFullName(currentMember.full_name);
+    setProfPhone(currentMember.phone ?? '');
+    setProfRoom(currentMember.room_number ?? '');
+    setProfAvatar(currentMember.avatar_url ?? null);
+    setProfError(null);
+    setProfileOpen(true);
+  };
   const [now, setNow] = useState(() => new Date());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -358,12 +380,27 @@ export function AppShell({
             <div className="rounded-2xl border border-slate-200/70 bg-white p-3 shadow-2xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
-                    {currentMember.display_name.slice(0, 1).toUpperCase()}
+                  {currentMember.avatar_url ? (
+                    <img
+                      src={currentMember.avatar_url}
+                      alt={currentMember.display_name}
+                      className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
+                    />
+                  ) : (
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+                      {currentMember.display_name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-bold text-slate-800">
+                      {currentMember.display_name}
+                    </span>
+                    {currentMember.room_number && (
+                      <span className="block truncate text-[10px] text-slate-400">
+                        {currentMember.room_number}
+                      </span>
+                    )}
                   </div>
-                  <span className="truncate text-xs font-bold text-slate-800">
-                    {currentMember.display_name}
-                  </span>
                 </div>
                 <Badge tone={currentMember.role === 'admin' ? 'indigo' : 'slate'}>
                   {currentMember.role}
@@ -388,11 +425,20 @@ export function AppShell({
                   </select>
                 </div>
               )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2 w-full justify-start text-slate-600"
+                onClick={openProfileModal}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                My Profile
+              </Button>
               {!isDemoMode && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="mt-2 w-full justify-start text-slate-600"
+                  className="mt-1 w-full justify-start text-slate-600"
                   onClick={() => void signOut()}
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -938,6 +984,157 @@ export function AppShell({
           <span>More</span>
         </button>
       </nav>
+
+      {/* Self-Service My Profile Modal */}
+      <Modal
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        title="My Profile"
+        description="Update your nickname, full name, phone number, room info, and profile picture (max 1 MB)."
+      >
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!currentMember) return;
+            setProfError(null);
+            if (profDisplayName.trim().length < 2 || profFullName.trim().length < 2) {
+              setProfError('Nickname and Full Name must be at least 2 characters.');
+              return;
+            }
+            setProfSaving(true);
+            try {
+              await repository.updateMyProfile(
+                {
+                  display_name: profDisplayName.trim(),
+                  full_name: profFullName.trim(),
+                  phone: profPhone.trim() || null,
+                  room_number: profRoom.trim() || null,
+                  avatar_url: profAvatar,
+                },
+                currentMember.id,
+              );
+              await Promise.all([
+                refreshProfile(),
+                queryClient.invalidateQueries({ queryKey: ['members'] }),
+              ]);
+              setProfileOpen(false);
+            } catch (err) {
+              setProfError(err instanceof Error ? err.message : 'Failed to update profile.');
+            } finally {
+              setProfSaving(false);
+            }
+          }}
+        >
+          <div className="flex items-center gap-4">
+            {profAvatar ? (
+              <img
+                src={profAvatar}
+                alt="Profile preview"
+                className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-[#762BFF]/40"
+              />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-700">
+                {profDisplayName.slice(0, 1).toUpperCase() || 'M'}
+              </div>
+            )}
+            <div className="space-y-1.5 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
+                <Camera className="h-3.5 w-3.5 text-[#762BFF]" />
+                <span>Upload Photo (Max 1 MB)</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 1024 * 1024) {
+                      setProfError('Profile picture must be 1 MB or smaller.');
+                      return;
+                    }
+                    setProfError(null);
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setProfAvatar(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              {profAvatar && (
+                <button
+                  type="button"
+                  onClick={() => setProfAvatar(null)}
+                  className="ml-2 text-[11px] font-semibold text-rose-600 hover:underline"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldLabel htmlFor="prof-display" label="Nickname (ডাক নাম)" required>
+              <input
+                id="prof-display"
+                value={profDisplayName}
+                onChange={(e) => setProfDisplayName(e.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="prof-full" label="Full Name" required>
+              <input
+                id="prof-full"
+                value={profFullName}
+                onChange={(e) => setProfFullName(e.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldLabel htmlFor="prof-phone" label="Phone Number">
+              <input
+                id="prof-phone"
+                type="tel"
+                value={profPhone}
+                onChange={(e) => setProfPhone(e.target.value)}
+                placeholder="+8801..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="prof-room" label="Room Number / Info">
+              <input
+                id="prof-room"
+                value={profRoom}
+                onChange={(e) => setProfRoom(e.target.value)}
+                placeholder="e.g., Room 1 / Seat 2"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+          </div>
+
+          {profError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {profError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+            <Button type="button" variant="secondary" onClick={() => setProfileOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={profSaving}>
+              Save Profile
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Member Bill Paid Thank-You Celebration Animation */}
       {unseenThankYouPayment && unseenThankYouBill && currentMember && (
