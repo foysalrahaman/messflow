@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -263,6 +263,20 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
   const [deleteResult, setDeleteResult] = useState<DeleteMemberResult | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const isAdmin = currentMember?.role === 'admin';
   const activeAdminCount = useMemo(
@@ -533,48 +547,154 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
               title="No matching members"
               description="Try clearing your search filter or add a new mess member."
             />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="py-2.5 pr-4">Member</th>
-                    <th className="px-3 py-2.5">Role</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5">Joined</th>
-                    <th className="px-3 py-2.5 text-right">Initial Opening</th>
-                    <th className="py-2.5 pl-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.map((member) => (
-                    <tr key={member.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 pr-4">
-                        <Link
-                          to={`/members/${member.id}`}
-                          className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
-                        >
-                          {member.display_name}
-                        </Link>
-                        <div className="text-xs text-slate-500">
-                          {member.email ?? member.phone ?? 'No contact linked'}
+          ) : isMobile ? (
+              <div className="space-y-3">
+                {filtered.map((member) => {
+                  const isLastActiveAdmin =
+                    member.role === 'admin' && member.is_active && activeAdminCount <= 1;
+                  const lockTitle =
+                    'Promote another member to Admin before deactivating or deleting the last Admin.';
+
+                  return (
+                    <div
+                      key={member.id}
+                      className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <Link
+                            to={`/members/${member.id}`}
+                            className="block truncate text-sm font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
+                          >
+                            {member.display_name}
+                          </Link>
+                          <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {member.email ?? member.phone ?? 'No contact linked'}
+                          </p>
                         </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge tone={member.role === 'admin' ? 'indigo' : 'slate'}>
-                          {member.role}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge tone={member.is_active ? 'emerald' : 'amber'}>
-                          {member.is_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{member.joined_on}</td>
-                      <td className="font-mono-num px-3 py-3 text-right text-xs text-slate-700">
-                        {formatBdt(member.initial_opening_balance_paisa)}
-                      </td>
-                      <td className="py-3 pl-3">
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Badge tone={member.role === 'admin' ? 'indigo' : 'slate'}>
+                            {member.role}
+                          </Badge>
+                          <Badge tone={member.is_active ? 'emerald' : 'amber'}>
+                            {member.is_active ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+                        <div className="space-y-0.5 text-slate-500">
+                          <div>Joined: <span className="font-medium text-slate-700">{member.joined_on}</span></div>
+                          <div>
+                            Opening:{' '}
+                            <span className="font-mono-num font-semibold text-slate-800">
+                              {formatBdt(member.initial_opening_balance_paisa)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <Link
+                            to={`/members/${member.id}`}
+                            aria-label={`View ${member.display_name} history`}
+                            className="rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Link>
+                          <RoleGuard allowed={['admin']}>
+                            <button
+                              type="button"
+                              aria-label={`Edit ${member.display_name}`}
+                              onClick={() => {
+                                setEditingMember(member);
+                                setFormOpen(true);
+                              }}
+                              className="rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isLastActiveAdmin}
+                              title={isLastActiveAdmin ? lockTitle : undefined}
+                              aria-label={
+                                member.is_active
+                                  ? `Deactivate ${member.display_name}`
+                                  : `Activate ${member.display_name}`
+                              }
+                              onClick={() => toggleActiveMutation.mutate(member)}
+                              className="rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              {member.is_active ? (
+                                <UserX className="h-4 w-4" />
+                              ) : (
+                                <UserCheck className="h-4 w-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isLastActiveAdmin}
+                              title={isLastActiveAdmin ? lockTitle : undefined}
+                              aria-label={`Delete ${member.display_name}`}
+                              onClick={() => {
+                                setDeleteResult(null);
+                                setDeleteTarget(member);
+                              }}
+                              className="rounded-md p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </RoleGuard>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+          ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <th className="py-2.5 pr-4">Member</th>
+                      <th className="px-3 py-2.5">Role</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Joined</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Initial Opening</th>
+                      <th className="py-2.5 pl-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filtered.map((member) => (
+                      <tr key={member.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 pr-4">
+                          <Link
+                            to={`/members/${member.id}`}
+                            className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
+                          >
+                            {member.display_name}
+                          </Link>
+                          <div className="text-xs whitespace-nowrap text-slate-500">
+                            {member.email ?? member.phone ?? 'No contact linked'}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <Badge tone={member.role === 'admin' ? 'indigo' : 'slate'}>
+                            {member.role}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-3">
+                          <Badge tone={member.is_active ? 'emerald' : 'amber'}>
+                            {member.is_active ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600">
+                          {member.joined_on}
+                        </td>
+                        <td className="font-mono-num px-3 py-3 text-right text-xs whitespace-nowrap text-slate-700">
+                          {formatBdt(member.initial_opening_balance_paisa)}
+                        </td>
+                        <td className="py-3 pl-3">
                         <div className="flex items-center justify-end gap-1">
                           <Link
                             to={`/members/${member.id}`}

@@ -491,12 +491,96 @@ export function AppShell({
                       )
                     }
                   >
-                    <Icon className="h-4 w-4" />
-                    <span>{item.label}</span>
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
                   </NavLink>
                 );
               })}
             </nav>
+
+            {currentMember && (
+              <div className="border-t border-slate-200/70 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {currentMember.avatar_url ? (
+                        <img
+                          src={currentMember.avatar_url}
+                          alt={currentMember.display_name}
+                          className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
+                        />
+                      ) : (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+                          {currentMember.display_name.slice(0, 1).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="block truncate text-xs font-bold text-slate-800">
+                          {currentMember.display_name}
+                        </span>
+                        {currentMember.room_number && (
+                          <span className="block truncate text-[10px] text-slate-400">
+                            {currentMember.room_number}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <Badge tone={currentMember.role === 'admin' ? 'indigo' : 'slate'}>
+                      {currentMember.role}
+                    </Badge>
+                  </div>
+
+                  {isDemoMode && members.length > 0 && (
+                    <div className="mt-2">
+                      <label htmlFor="mobile-demo-actor-select" className="block text-[10px] text-slate-500">
+                        Preview Role
+                      </label>
+                      <select
+                        id="mobile-demo-actor-select"
+                        value={currentMember.id}
+                        onChange={(e) => void switchDemoMember(e.target.value)}
+                        className="mt-0.5 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+                      >
+                        {members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.display_name} ({m.role})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="mt-2 flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="flex-1 justify-start text-slate-600"
+                      onClick={() => {
+                        setMobileNavOpen(false);
+                        openProfileModal();
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      My Profile
+                    </Button>
+                    {!isDemoMode && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-slate-600"
+                        onClick={() => {
+                          setMobileNavOpen(false);
+                          void signOut();
+                        }}
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Sign out
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -504,43 +588,43 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Structured Top Navigation */}
-        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 bg-white/90 px-3.5 py-2.5 backdrop-blur-xs lg:px-6 print:hidden">
-          <div className="flex items-center gap-2">
+        <header className="sticky top-0 z-30 flex min-h-14 flex-nowrap items-center justify-between gap-1.5 border-b border-slate-200/70 bg-white/90 px-2.5 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur-xs sm:min-h-16 sm:gap-2 sm:px-4 lg:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               aria-label="Open navigation"
               onClick={() => setMobileNavOpen(true)}
-              className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
 
-            <a
-              href="/"
+            <Link
+              to="/dashboard"
               aria-label="MessFlow Dashboard"
-              className="flex items-center gap-1.5 rounded-lg transition-opacity hover:opacity-85 lg:hidden"
+              className="hidden shrink-0 items-center gap-1.5 rounded-lg transition-opacity hover:opacity-85 min-[380px]:flex lg:hidden"
             >
               <img
                 src="/logo.png"
                 alt="MessFlow"
-                className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200/70"
+                className="h-7 w-7 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200/70 sm:h-8 sm:w-8"
               />
               <span className="hidden text-sm font-extrabold tracking-tight sm:inline">
                 <span className="text-[#151438]">Mess</span>
                 <span className="text-[#6d00ff]">Flow</span>
               </span>
-            </a>
+            </Link>
 
-            <div className="flex items-center rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
+            <div className="flex min-w-0 items-center rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
               <button
                 type="button"
                 aria-label="Previous month"
                 onClick={() => onChangeMonth(shiftMonthId(activeMonthId, -1))}
-                className="flex min-h-8 min-w-8 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900 sm:h-8 sm:w-8"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="min-w-28 px-2 text-center text-xs font-semibold text-slate-800">
+              <span className="truncate px-1.5 text-center text-[11px] font-semibold whitespace-nowrap text-slate-800 sm:min-w-28 sm:px-2 sm:text-xs">
                 {formatMonthLabel(activeMonthId)}
               </span>
               <button
@@ -552,14 +636,14 @@ export function AppShell({
                     onChangeMonth(shiftMonthId(activeMonthId, 1));
                   }
                 }}
-                className="flex min-h-8 min-w-8 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:w-8"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <div className="hidden items-center gap-1.5 rounded-full border border-[#E5EAF3] bg-[#F3F5FB] px-3 py-1 text-xs text-[#17213A] md:flex">
               <Clock className="h-3.5 w-3.5 text-[#762BFF]" />
               <span className="font-mono-num font-bold">
@@ -587,7 +671,7 @@ export function AppShell({
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all duration-200 hover:bg-slate-50 hover:text-[#762BFF] active:scale-95"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all duration-200 hover:bg-slate-50 hover:text-[#762BFF] active:scale-95 sm:h-9 sm:w-9"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-400" />
@@ -614,7 +698,7 @@ export function AppShell({
                   }
                 }
               }}
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:w-9"
             >
               <Bell className="h-4 w-4" />
               {totalBadgeCount > 0 && (
@@ -623,6 +707,26 @@ export function AppShell({
                 </span>
               )}
             </button>
+
+            {currentMember && (
+              <button
+                type="button"
+                aria-label="My Profile"
+                title="My Profile"
+                onClick={openProfileModal}
+                className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-violet-100 text-xs font-bold text-violet-700 transition-colors hover:ring-2 hover:ring-violet-300 sm:h-9 sm:w-9 lg:hidden"
+              >
+                {currentMember.avatar_url ? (
+                  <img
+                    src={currentMember.avatar_url}
+                    alt={currentMember.display_name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span>{currentMember.display_name.slice(0, 1).toUpperCase()}</span>
+                )}
+              </button>
+            )}
           </div>
         </header>
 
@@ -955,7 +1059,7 @@ export function AppShell({
       {/* Mobile Bottom One-Handed Quick Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white lg:hidden print:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
       >
         {[
           { to: '/dashboard', label: 'Home', icon: LayoutDashboard },

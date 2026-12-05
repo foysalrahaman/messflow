@@ -227,7 +227,7 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className="flex flex-wrap gap-1 rounded-xl border border-slate-200/80 bg-slate-100/75 p-1"
+      className="flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-100/75 p-1 sm:flex-wrap"
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -239,7 +239,7 @@ export function Tabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all',
+              'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap transition-all',
               active
                 ? 'bg-[#762BFF] text-white shadow-2xs'
                 : 'text-[#71819F] hover:text-[#17213A]',
@@ -295,11 +295,13 @@ export function AlertBanner({
 
   return (
     <div className={cn('flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between', styles.box)}>
-      <div className="flex items-start gap-2.5">
+      <div className="flex min-w-0 items-start gap-2.5">
         <div className="mt-0.5 shrink-0">{styles.icon}</div>
-        <div>
-          <p className="text-xs font-semibold">{title}</p>
-          {description && <p className="mt-0.5 text-xs opacity-90">{description}</p>}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold break-words">{title}</p>
+          {description && (
+            <p className="mt-0.5 text-xs opacity-90 [overflow-wrap:anywhere]">{description}</p>
+          )}
         </div>
       </div>
       {action && <div className="shrink-0">{action}</div>}

@@ -641,8 +641,9 @@ export function DashboardPage({
                 </div>
               </div>
 
-              <div className="mt-4">
-                <div className="flex h-28 items-end gap-[3px]">
+              <div className="mt-4 overflow-x-auto pb-1">
+                <div className="min-w-[500px] sm:min-w-0">
+                  <div className="flex h-28 items-end gap-[3px]">
                   {dailyAnalytics.map((day) => {
                     const isSelected = activeDayRow?.date === day.date;
                     const metric =
@@ -703,6 +704,7 @@ export function DashboardPage({
                       </button>
                     );
                   })}
+                  </div>
                 </div>
               </div>
 
@@ -874,27 +876,29 @@ export function DashboardPage({
                   </select>
                 </div>
 
-                <div className="flex h-28 items-end gap-1 rounded-2xl border border-[#E5EAF3] bg-[#F3F5FB]/60 px-3 pt-4 pb-2">
-                  {dailySeries.map((d) => {
-                    const heightPct = d.totalUnits > 0 ? Math.max(12, Math.round((d.totalUnits / maxUnits) * 100)) : 6;
-                    return (
-                      <div
-                        key={d.dateStr}
-                        title={`${d.dateStr}: ${d.totalUnits.toFixed(1)} meals`}
-                        className="group flex flex-1 flex-col items-center justify-end gap-1 h-full"
-                      >
+                <div className="overflow-x-auto pb-1">
+                  <div className="flex h-28 min-w-[500px] items-end gap-1 rounded-2xl border border-[#E5EAF3] bg-[#F3F5FB]/60 px-3 pt-4 pb-2 sm:min-w-0">
+                    {dailySeries.map((d) => {
+                      const heightPct = d.totalUnits > 0 ? Math.max(12, Math.round((d.totalUnits / maxUnits) * 100)) : 6;
+                      return (
                         <div
-                          style={{ height: `${heightPct}%` }}
-                          className={`w-full rounded-t-md transition-all ${
-                            d.totalUnits > 0
-                              ? 'bg-[#762BFF] group-hover:bg-[#5B21B6]'
-                              : 'bg-[#EDE2FF]/70'
-                          }`}
-                        />
-                        <span className="text-[9px] font-semibold tabular-nums text-[#71819F]">{d.day}</span>
-                      </div>
-                    );
-                  })}
+                          key={d.dateStr}
+                          title={`${d.dateStr}: ${d.totalUnits.toFixed(1)} meals`}
+                          className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+                        >
+                          <div
+                            style={{ height: `${heightPct}%` }}
+                            className={`w-full rounded-t-md transition-all ${
+                              d.totalUnits > 0
+                                ? 'bg-[#762BFF] group-hover:bg-[#5B21B6]'
+                                : 'bg-[#EDE2FF]/70'
+                            }`}
+                          />
+                          <span className="text-[9px] font-semibold tabular-nums text-[#71819F]">{d.day}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </Card>
             );
