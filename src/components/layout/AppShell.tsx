@@ -89,13 +89,20 @@ function getSuggestedReplies(
   ) {
     return ['Paid ✅', 'Will pay today 💸', 'Got it 👍'];
   }
-  if (text.includes('approved a new member') || text.includes('added to the mess')) {
+  if (text.includes('welcome to the mess') || text.includes('আমাদের মেসে আপনাকে স্বাগতম')) {
+    return ['Thank you! 🙏', 'Happy to be here! 🎉'];
+  }
+  if (
+    text.includes('approved a new member') ||
+    text.includes('new member joined') ||
+    text.includes('added to the mess')
+  ) {
     const isSelf =
       currentMember &&
       (text.includes(currentMember.display_name.toLowerCase()) ||
         (currentMember.email ? text.includes(currentMember.email.toLowerCase()) : false));
     return isSelf
-      ? ['Thank you! 🙏', 'Happy to join! 😊', '👍']
+      ? ['Thank you everyone! 🙏', 'Happy to join! 😊']
       : ['Welcome! 🎉', 'Congrats! 👏', '👍'];
   }
   if (
@@ -142,6 +149,7 @@ export function AppShell({
   const [noticeTargetId, setNoticeTargetId] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [sendingQuickNoticeId, setSendingQuickNoticeId] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profDisplayName, setProfDisplayName] = useState('');
   const [profFullName, setProfFullName] = useState('');
@@ -674,21 +682,7 @@ export function AppShell({
             <button
               type="button"
               aria-label="Notifications"
-              onClick={() => {
-                setNotifOpen(true);
-                if (currentMember?.role === 'admin') {
-                  const unreadIds = visibleNotices
-                    .filter((n) => getNoticeUnreadForMember(n, currentMember.id) > 0)
-                    .map((n) => n.id);
-                  if (unreadIds.length > 0) {
-                    markNoticesReadLocally(unreadIds);
-                    for (const id of unreadIds) {
-                      void repository.markNoticeRead(id, currentMember.id);
-                    }
-                    void queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
-                  }
-                }
-              }}
+              onClick={() => setNotifOpen(true)}
               className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:w-9"
             >
               <Bell className="h-4 w-4" />
@@ -928,22 +922,29 @@ export function AppShell({
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
                 Messages &amp; Feedback
               </p>
-              {currentMember && unreadNoticesCount > 0 && (
+              {currentMember && visibleNotices.length > 0 && (
                 <button
                   type="button"
+                  disabled={unreadNoticesCount === 0}
                   onClick={async () => {
                     const unreadIds = visibleNotices
                       .filter((n) => getNoticeUnreadForMember(n, currentMember.id) > 0)
                       .map((n) => n.id);
+                    if (unreadIds.length === 0) return;
                     markNoticesReadLocally(unreadIds);
                     await Promise.all(
                       unreadIds.map((id) => repository.markNoticeRead(id, currentMember.id)),
                     );
                     await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
                   }}
-                  className="rounded-lg bg-[#EDE2FF] px-2.5 py-1 text-[11px] font-bold text-[#762BFF] transition-colors hover:bg-[#DFCFFF]"
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors',
+                    unreadNoticesCount > 0
+                      ? 'bg-[#EDE2FF] text-[#762BFF] hover:bg-[#DFCFFF]'
+                      : 'cursor-default bg-slate-100 text-slate-500',
+                  )}
                 >
-                  Mark all read
+                  {unreadNoticesCount > 0 ? `Mark all read (${unreadNoticesCount})` : 'All read ✓'}
                 </button>
               )}
             </div>
@@ -992,15 +993,24 @@ export function AppShell({
                       </div>
                     )}
 
-                    {currentMember && (
+                    {currentMember && (() => {
+                      const suggestions = getSuggestedReplies(n.title, n.body, currentMember);
+                      const hasUsedQuickReply = n.replies.some(
+                        (r) => r.member_id === currentMember.id && suggestions.includes(r.message),
+                      );
+                      return (
                       <div className="space-y-1.5 pt-1">
+                        {!hasUsedQuickReply && suggestions.length > 0 && (
                         <div className="flex flex-wrap gap-1">
-                          {getSuggestedReplies(n.title, n.body, currentMember).map((quick) => (
+                          {suggestions.map((quick) => (
                             <button
                               key={quick}
                               type="button"
+                              disabled={sendingQuickNoticeId === n.id}
                               onClick={async () => {
+                                if (sendingQuickNoticeId === n.id) return;
                                 setReplyError(null);
+                                setSendingQuickNoticeId(n.id);
                                 try {
                                   await repository.replyToNotice(n.id, quick, currentMember.id);
                                   await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
@@ -1008,14 +1018,17 @@ export function AppShell({
                                   setReplyError(
                                     err instanceof Error ? err.message : 'Failed to send reply.',
                                   );
+                                } finally {
+                                  setSendingQuickNoticeId(null);
                                 }
                               }}
-                              className="rounded-full border border-[#E5EAF3] bg-[#F3F5FB] px-2 py-0.5 text-[10px] font-semibold text-[#17213A] transition-colors hover:border-[#762BFF]/40 hover:bg-[#EDE2FF] hover:text-[#762BFF]"
+                              className="rounded-full border border-[#E5EAF3] bg-[#F3F5FB] px-2 py-0.5 text-[10px] font-semibold text-[#17213A] transition-colors hover:border-[#762BFF]/40 hover:bg-[#EDE2FF] hover:text-[#762BFF] disabled:opacity-50"
                             >
                               {quick}
                             </button>
                           ))}
                         </div>
+                        )}
                         {replyError && (
                           <p className="text-[11px] font-medium text-rose-600">{replyError}</p>
                         )}
@@ -1053,7 +1066,8 @@ export function AppShell({
                         </button>
                       </form>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 );
               })
