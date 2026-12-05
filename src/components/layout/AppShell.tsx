@@ -66,6 +66,35 @@ function getBillEmoji(title: string): string {
   return '🧾';
 }
 
+function getSuggestedReplies(title: string, body: string): string[] {
+  const text = `${title} ${body}`.toLowerCase();
+  if (
+    text.includes('bill') ||
+    text.includes('rent') ||
+    text.includes('electricity') ||
+    text.includes('wifi') ||
+    text.includes('pani') ||
+    text.includes('gas') ||
+    text.includes('last date') ||
+    text.includes('pay')
+  ) {
+    return ['Paid ✅', 'Will pay today 💸', 'Got it 👍'];
+  }
+  if (text.includes('approved a new member') || text.includes('added to the mess')) {
+    return ['Welcome! 🎉', 'Congrats! 👏', '👍'];
+  }
+  if (
+    text.includes('clean') ||
+    text.includes('bazar') ||
+    text.includes('musbe') ||
+    text.includes('task') ||
+    text.includes('duty')
+  ) {
+    return ['Done ✅', 'On it 👍', 'Okay, noted'];
+  }
+  return ['Got it 👍', 'Okay, noted', 'Thanks!'];
+}
+
 export function AppShell({
   activeMonthId,
   onChangeMonth,
@@ -761,7 +790,7 @@ export function AppShell({
                     {currentMember && (
                       <div className="space-y-1.5 pt-1">
                         <div className="flex flex-wrap gap-1">
-                          {['Got it 👍', 'Paid ✅', 'Will pay today 💸', 'Okay, noted'].map((quick) => (
+                          {getSuggestedReplies(n.title, n.body).map((quick) => (
                             <button
                               key={quick}
                               type="button"
