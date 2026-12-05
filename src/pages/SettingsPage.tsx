@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Check, Download, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Activity, Check, Download, Pencil, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   AlertBanner,
@@ -32,6 +32,7 @@ export function SettingsPage() {
   const [tab, setTab] = useState<'rules' | 'bills' | 'sheets' | 'audit'>('rules');
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
+  const [editingBillId, setEditingBillId] = useState<string | null>(null);
   const currentMonthId = new Date().toISOString().slice(0, 7);
   const [billDueDate, setBillDueDate] = useState(`${currentMonthId}-10`);
   const [messName, setMessName] = useState('MESSFLOW');
@@ -284,6 +285,7 @@ export function SettingsPage() {
               const parsedDay = Number.parseInt(billDueDate.slice(8, 10), 10) || 10;
               await repository.saveRecurringBill(
                 {
+                  id: editingBillId ?? undefined,
                   title: billTitle.trim(),
                   amount_paisa: paisa,
                   due_day: parsedDay,
@@ -291,20 +293,23 @@ export function SettingsPage() {
                 },
                 currentMember.id,
               );
-              const perMember = activeMembers.length > 0 ? paisa / activeMembers.length : paisa;
-              const formattedLastDate = new Date(`${billDueDate}T00:00:00`).toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              });
-              await repository.createNotice(
-                {
-                  title: `New Bill: ${billTitle.trim()} (৳${(paisa / 100).toFixed(2)})`,
-                  body: `Last Date: ${formattedLastDate}. Per member share: ৳${(perMember / 100).toFixed(2)}. Please pay on or before ${formattedLastDate}.`,
-                  target_member_id: null,
-                },
-                currentMember.id,
-              );
+              if (!editingBillId) {
+                const perMember = activeMembers.length > 0 ? paisa / activeMembers.length : paisa;
+                const formattedLastDate = new Date(`${billDueDate}T00:00:00`).toLocaleDateString('en-GB', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                });
+                await repository.createNotice(
+                  {
+                    title: `New Bill: ${billTitle.trim()} (৳${(paisa / 100).toFixed(2)})`,
+                    body: `Last Date: ${formattedLastDate}. Per member share: ৳${(perMember / 100).toFixed(2)}. Please pay on or before ${formattedLastDate}.`,
+                    target_member_id: null,
+                  },
+                  currentMember.id,
+                );
+              }
+              setEditingBillId(null);
               setBillTitle('');
               setBillAmount('');
               await Promise.all([
@@ -342,11 +347,24 @@ export function SettingsPage() {
                 className="font-mono-num w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
               />
             </FieldLabel>
-            <div className="flex items-end">
-              <Button type="submit" className="w-full">
-                <Plus className="h-4 w-4" />
-                Add Bill
+            <div className="flex items-end gap-2">
+              <Button type="submit" className="flex-1">
+                {editingBillId ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                {editingBillId ? 'Save Changes' : 'Add Bill'}
               </Button>
+              {editingBillId && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingBillId(null);
+                    setBillTitle('');
+                    setBillAmount('');
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
             </div>
           </form>
 
@@ -383,18 +401,40 @@ export function SettingsPage() {
                 header: '',
                 align: 'right',
                 render: (b) => (
-                  <button
-                    type="button"
-                    aria-label={`Delete ${b.title}`}
-                    onClick={async () => {
-                      if (!currentMember) return;
-                      await repository.deleteRecurringBill(b.id, currentMember.id);
-                      await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
-                    }}
-                    className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${b.title}`}
+                      onClick={() => {
+                        setEditingBillId(b.id);
+                        setBillTitle(b.title);
+                        setBillAmount((b.amount_paisa / 100).toFixed(2));
+                        setBillDueDate(
+                          `${currentMonthId}-${String(b.due_day).padStart(2, '0')}`,
+                        );
+                      }}
+                      className="rounded-md p-1.5 text-slate-400 hover:bg-violet-50 hover:text-violet-600"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${b.title}`}
+                      onClick={async () => {
+                        if (!currentMember) return;
+                        if (editingBillId === b.id) {
+                          setEditingBillId(null);
+                          setBillTitle('');
+                          setBillAmount('');
+                        }
+                        await repository.deleteRecurringBill(b.id, currentMember.id);
+                        await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
+                      }}
+                      className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 ),
               },
             ]}
