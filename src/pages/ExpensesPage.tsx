@@ -99,6 +99,94 @@ interface ParsedExpenseLine {
 }
 
 /**
+ * Safely evaluates basic arithmetic expressions (+, -, *, /, parentheses)
+ * without using eval() or Function().
+ */
+function safeEvalArithmetic(expr: string): number | null {
+  const normalized = expr.replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/\s+/g, '');
+  if (!normalized || !/^[0-9+\-*/().]+$/.test(normalized)) return null;
+
+  let pos = 0;
+  const parseExpr = (): number | null => {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (pos < normalized.length && (normalized[pos] === '+' || normalized[pos] === '-')) {
+      const op = normalized[pos++];
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  const parseTerm = (): number | null => {
+    let left = parseFactor();
+    if (left === null) return null;
+    while (pos < normalized.length && (normalized[pos] === '*' || normalized[pos] === '/')) {
+      const op = normalized[pos++];
+      const right = parseFactor();
+      if (right === null) return null;
+      if (op === '/') {
+        if (right === 0) return null;
+        left = left / right;
+      } else {
+        left = left * right;
+      }
+    }
+    return left;
+  };
+
+  const parseFactor = (): number | null => {
+    if (pos >= normalized.length) return null;
+    if (normalized[pos] === '(') {
+      pos++;
+      const inner = parseExpr();
+      if (inner === null || normalized[pos] !== ')') return null;
+      pos++;
+      return inner;
+    }
+    if (normalized[pos] === '+' || normalized[pos] === '-') {
+      const sign = normalized[pos++] === '-' ? -1 : 1;
+      const val = parseFactor();
+      return val === null ? null : sign * val;
+    }
+    const start = pos;
+    while (pos < normalized.length && /[0-9.]/.test(normalized[pos])) {
+      pos++;
+    }
+    if (start === pos) return null;
+    const num = Number(normalized.slice(start, pos));
+    return Number.isFinite(num) ? num : null;
+  };
+
+  const result = parseExpr();
+  if (result === null || pos !== normalized.length || !Number.isFinite(result)) return null;
+  return result;
+}
+
+/**
+ * Evaluates trailing `expr=` on any line inside the Description textarea
+ * (e.g. "Rice - 65*5=" -> "Rice - 65*5=325").
+ */
+function autoEvaluateInlineEquals(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const match = /^(.*?)([0-9][0-9\s.+\-*/×xX÷()]*)\s*=\s*$/.exec(line);
+      if (!match) return line;
+      const prefix = match[1];
+      const expr = match[2];
+      // Require at least one math operator so plain numbers don't auto-append
+      if (!/[+\-*/×xX÷]/.test(expr)) return line;
+      const value = safeEvalArithmetic(expr);
+      if (value === null || value < 0) return line;
+      const formatted = Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+      return `${prefix}${expr.trimEnd()}=${formatted}`;
+    })
+    .join('\n');
+}
+
+/**
  * Extracts optional itemized cost lines from multi-line expense descriptions
  * (e.g. "Rice 10kg - 650", "Chicken: 320.50", "Potato 120 tk").
  */
@@ -303,13 +391,28 @@ function ExpenseFormModal({
         </FieldLabel>
 
         <FieldLabel htmlFor="exp-notes" label="Description">
-          <textarea
-            id="exp-notes"
-            rows={4}
-            {...register('notes')}
-            placeholder={'Rice 10kg - 650\nChicken - 320\nVegetables - 140'}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
+          {(() => {
+            const notesField = register('notes');
+            return (
+              <textarea
+                id="exp-notes"
+                rows={4}
+                {...notesField}
+                onChange={(e) => {
+                  const isDelete =
+                    (e.nativeEvent as InputEvent | undefined)?.inputType?.startsWith('delete') ?? false;
+                  const evaluated = isDelete ? e.target.value : autoEvaluateInlineEquals(e.target.value);
+                  if (evaluated !== e.target.value) {
+                    setValue('notes', evaluated, { shouldDirty: true });
+                  } else {
+                    void notesField.onChange(e);
+                  }
+                }}
+                placeholder={'Rice - 65*5=325\nChicken - 320\nVegetables - 140'}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            );
+          })()}
           {parsedNotesSummary.numericLineCount > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
               <span>
