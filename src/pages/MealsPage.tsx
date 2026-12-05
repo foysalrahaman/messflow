@@ -483,85 +483,33 @@ export function MealsPage({
                           { slot: 'lunch', label: 'Lunch', active: lActive },
                           { slot: 'dinner', label: 'Dinner', active: dActive },
                         ] as const
-                      ).map((item) => {
-                        const slotEntry = entryMap.get(`${member.id}:${safeDate}:${item.slot}`);
-                        const isHalf = item.active && slotEntry?.units_milli === 500;
-                        const isFull = item.active && !isHalf;
-                        return (
-                          <div key={item.slot} className="space-y-1">
-                            <button
-                              type="button"
-                              disabled={!editable || isSaving}
-                              aria-pressed={item.active}
-                              aria-label={`${member.display_name} ${item.label}`}
-                              onClick={() =>
-                                mealMutation.mutate({
-                                  mealDate: safeDate,
-                                  memberId: member.id,
-                                  slot: item.slot,
-                                  isActive: !item.active,
-                                  unitsMilliOverride: !item.active ? 1000 : undefined,
-                                })
-                              }
-                              className={cn(
-                                'flex min-h-12 w-full flex-col items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                                item.active
-                                  ? 'border-teal-600 bg-teal-50 text-teal-800'
-                                  : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
-                              )}
-                            >
-                              <span>{item.label}</span>
-                              <span className="mt-0.5 text-[10px]">
-                                {item.active ? (isHalf ? 'HALF (0.5)' : 'FULL (1.0)') : 'OFF'}
-                              </span>
-                            </button>
-                            <div className="grid grid-cols-2 gap-1">
-                              <button
-                                type="button"
-                                disabled={!editable || isSaving}
-                                onClick={() =>
-                                  mealMutation.mutate({
-                                    mealDate: safeDate,
-                                    memberId: member.id,
-                                    slot: item.slot,
-                                    isActive: true,
-                                    unitsMilliOverride: 1000,
-                                  })
-                                }
-                                className={cn(
-                                  'rounded-md py-0.5 text-[10px] font-bold transition-colors disabled:opacity-40',
-                                  isFull
-                                    ? 'bg-[#762BFF] text-white'
-                                    : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
-                                )}
-                              >
-                                Full 1.0
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!editable || isSaving}
-                                onClick={() =>
-                                  mealMutation.mutate({
-                                    mealDate: safeDate,
-                                    memberId: member.id,
-                                    slot: item.slot,
-                                    isActive: true,
-                                    unitsMilliOverride: 500,
-                                  })
-                                }
-                                className={cn(
-                                  'rounded-md py-0.5 text-[10px] font-bold transition-colors disabled:opacity-40',
-                                  isHalf
-                                    ? 'bg-[#762BFF] text-white'
-                                    : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
-                                )}
-                              >
-                                Half 0.5
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
+                      ).map((item) => (
+                        <button
+                          key={item.slot}
+                          type="button"
+                          disabled={!editable || isSaving}
+                          aria-pressed={item.active}
+                          aria-label={`${member.display_name} ${item.label}`}
+                          onClick={() =>
+                            mealMutation.mutate({
+                              mealDate: safeDate,
+                              memberId: member.id,
+                              slot: item.slot,
+                              isActive: !item.active,
+                              unitsMilliOverride: !item.active ? 1000 : undefined,
+                            })
+                          }
+                          className={cn(
+                            'flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                            item.active
+                              ? 'border-teal-600 bg-teal-50 text-teal-800'
+                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300',
+                          )}
+                        >
+                          <span>{item.label}</span>
+                          <span className="mt-0.5 text-[10px]">{item.active ? 'ON' : 'OFF'}</span>
+                        </button>
+                      ))}
                     </div>
 
                     {(() => {
@@ -716,34 +664,18 @@ export function MealsPage({
                         {(['breakfast', 'lunch', 'dinner'] as const).map((slot) => {
                           const existing = guestSlots.find((g) => g.meal_slot === slot);
                           const isActive = Boolean(existing);
-                          const isHalf = isActive && existing?.units_milli === 500;
-                          const isFull = isActive && !isHalf;
-                          const setGuestSlot = async (nextActive: boolean, unitsMilli = 1000) => {
+                          const setGuestSlot = async (nextActive: boolean) => {
                             if (!currentMember) return;
                             if (!nextActive && existing) {
                               await repository.voidGuestMeal(existing.id, 'Meal off', currentMember.id);
-                            } else if (nextActive && existing) {
-                              await repository.updateGuestMeal(
-                                {
-                                  id: existing.id,
-                                  host_member_id: gp.host_member_id,
-                                  guest_name: gp.guest_name,
-                                  meal_date: safeDate,
-                                  meal_slot: slot,
-                                  units_milli: unitsMilli,
-                                  notes: existing.notes,
-                                  reason: unitsMilli === 500 ? 'Half Meal' : 'Full Meal',
-                                },
-                                currentMember.id,
-                              );
-                            } else if (nextActive) {
+                            } else if (nextActive && !existing) {
                               await repository.addGuestMeal(
                                 {
                                   host_member_id: gp.host_member_id,
                                   guest_name: gp.guest_name,
                                   meal_date: safeDate,
                                   meal_slot: slot,
-                                  units_milli: unitsMilli,
+                                  units_milli: 1000,
                                 },
                                 currentMember.id,
                               );
@@ -754,52 +686,23 @@ export function MealsPage({
                           };
 
                           return (
-                            <div key={slot} className="space-y-1">
-                              <button
-                                type="button"
-                                disabled={!editable || isSaving}
-                                onClick={() => void setGuestSlot(!isActive, 1000)}
-                                className={cn(
-                                  'flex min-h-12 w-full flex-col items-center justify-center rounded-xl border text-xs font-semibold capitalize transition-colors disabled:opacity-50',
-                                  isActive
-                                    ? 'border-[#762BFF] bg-[#EDE2FF] text-[#17213A]'
-                                    : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300',
-                                )}
-                              >
-                                <span>{slot}</span>
-                                <span className="mt-0.5 text-[10px]">
-                                  {isActive ? (isHalf ? 'HALF (0.5)' : 'FULL (1.0)') : 'OFF'}
-                                </span>
-                              </button>
-                              <div className="grid grid-cols-2 gap-1">
-                                <button
-                                  type="button"
-                                  disabled={!editable || isSaving}
-                                  onClick={() => void setGuestSlot(true, 1000)}
-                                  className={cn(
-                                    'rounded-md py-0.5 text-[10px] font-bold transition-colors',
-                                    isFull
-                                      ? 'bg-[#762BFF] text-white'
-                                      : 'border border-slate-200 bg-white text-slate-500',
-                                  )}
-                                >
-                                  Full 1.0
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!editable || isSaving}
-                                  onClick={() => void setGuestSlot(true, 500)}
-                                  className={cn(
-                                    'rounded-md py-0.5 text-[10px] font-bold transition-colors',
-                                    isHalf
-                                      ? 'bg-[#762BFF] text-white'
-                                      : 'border border-slate-200 bg-white text-slate-500',
-                                  )}
-                                >
-                                  Half 0.5
-                                </button>
-                              </div>
-                            </div>
+                            <button
+                              key={slot}
+                              type="button"
+                              disabled={!editable || isSaving}
+                              onClick={() => void setGuestSlot(!isActive)}
+                              className={cn(
+                                'flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold capitalize transition-colors disabled:opacity-50',
+                                isActive
+                                  ? 'border-[#762BFF] bg-[#EDE2FF] text-[#17213A]'
+                                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300',
+                              )}
+                            >
+                              <span>{slot}</span>
+                              <span className="mt-0.5 text-[10px]">
+                                {isActive ? 'ON' : 'OFF'}
+                              </span>
+                            </button>
                           );
                         })}
                       </div>
