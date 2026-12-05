@@ -466,6 +466,15 @@ export class SupabaseMessRepository implements MessRepository {
     return data as Deposit;
   }
 
+  async restoreDeposit(depositId: string): Promise<Deposit> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_restore_deposit', {
+      p_deposit_id: depositId,
+    });
+    if (error) throw new Error(error.message);
+    return data as Deposit;
+  }
+
   async recordOtherIncome(input: RecordOtherIncomeInput): Promise<FundOtherIncome> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_record_other_income', {

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Pencil, Plus, Search, Wallet } from 'lucide-react';
+import { Ban, Pencil, Plus, RotateCcw, Search, Wallet } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
@@ -307,6 +307,20 @@ export function DepositsPage({
       setActionError(null);
       setReverseTarget(null);
       await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+    },
+    onError: (err) => setActionError(normalizeAppError(err).message),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: async (depositId: string) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.restoreDeposit(depositId, currentMember.id);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
     },
     onError: (err) => setActionError(normalizeAppError(err).message),
   });
@@ -497,30 +511,45 @@ export function DepositsPage({
                 header: 'Actions',
                 align: 'right',
                 render: (d) =>
-                  !isClosed &&
-                  !d.is_reversed && (
+                  !isClosed && (
                     <RoleGuard allowed={['admin', 'manager']}>
-                      <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Edit deposit ${d.transaction_code}`}
-                          onClick={() => {
-                            setEditingDeposit(d);
-                            setModalOpen(true);
-                          }}
-                          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Reverse deposit ${d.transaction_code}`}
-                          onClick={() => setReverseTarget(d)}
-                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Ban className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      {d.is_reversed ? (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            disabled={restoreMutation.isPending}
+                            aria-label={`Restore deposit ${d.transaction_code}`}
+                            title="Restore reversed deposit back to Posted"
+                            onClick={() => restoreMutation.mutate(d.id)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-40"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Restore
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Edit deposit ${d.transaction_code}`}
+                            onClick={() => {
+                              setEditingDeposit(d);
+                              setModalOpen(true);
+                            }}
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Reverse deposit ${d.transaction_code}`}
+                            onClick={() => setReverseTarget(d)}
+                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </RoleGuard>
                   ),
               },

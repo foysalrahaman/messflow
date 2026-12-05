@@ -1008,6 +1008,62 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(updated);
   }
 
+  async restoreDeposit(depositId: string, actorMemberId: string): Promise<Deposit> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.deposits.findIndex((d) => d.id === depositId);
+    if (idx === -1) throw new Error('Deposit not found.');
+    const existing = next.deposits[idx];
+    if (!existing.is_reversed) return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.deposit_at.slice(0, 10));
+    const ts = nowIso();
+    const updated: Deposit = {
+      ...existing,
+      is_reversed: false,
+      reversed_at: null,
+      reversed_by: null,
+      reversal_reason: null,
+    };
+    next.deposits[idx] = updated;
+
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      entry_type: 'deposit',
+      direction: 'inflow',
+      amount_paisa: existing.amount_paisa,
+      source_table: 'deposits',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: `Restored deposit ${existing.transaction_code}`,
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: existing.month_id,
+      member_id: existing.member_id,
+      entry_type: 'deposit',
+      signed_amount_paisa: existing.amount_paisa,
+      source_table: 'deposits',
+      source_id: existing.id,
+      occurred_at: ts,
+      recorded_by: actor.id,
+      note: `Restored deposit ${existing.transaction_code}`,
+    });
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'deposits',
+      record_id: existing.id,
+      action: 'RESTORE_DEPOSIT',
+      actor_member_id: actor.id,
+      reason: `Restored reversed deposit ${existing.transaction_code}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
   async recordOtherIncome(
     input: RecordOtherIncomeInput,
     actorMemberId: string,
