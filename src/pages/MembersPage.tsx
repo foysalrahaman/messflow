@@ -6,6 +6,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Check,
   Clock,
   Eye,
@@ -384,6 +386,33 @@ export function MembersPage({
     },
   });
 
+  const reorderMutation = useMutation({
+    mutationFn: async (orderedIds: string[]) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.reorderMembers(orderedIds, currentMember.id);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['members'] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : 'Reorder failed.');
+    },
+  });
+
+  const canReorder =
+    currentMember?.role === 'admin' && statusFilter === 'all' && search.trim() === '';
+
+  const moveMember = (memberId: string, direction: -1 | 1) => {
+    const idx = members.findIndex((m) => m.id === memberId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= members.length) return;
+    const nextOrder = members.map((m) => m.id);
+    const [moved] = nextOrder.splice(idx, 1);
+    nextOrder.splice(targetIdx, 0, moved);
+    reorderMutation.mutate(nextOrder);
+  };
+
   const deleteMutation = useMutation({
     mutationFn: async (memberId: string) => {
       if (!currentMember) throw new Error('Not signed in');
@@ -622,6 +651,33 @@ export function MembersPage({
                         </div>
 
                         <div className="flex items-center gap-1">
+                          {canReorder && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={members[0]?.id === member.id || reorderMutation.isPending}
+                                aria-label={`Move ${member.display_name} up`}
+                                title="Move up"
+                                onClick={() => moveMember(member.id, -1)}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  members[members.length - 1]?.id === member.id ||
+                                  reorderMutation.isPending
+                                }
+                                aria-label={`Move ${member.display_name} down`}
+                                title="Move down"
+                                onClick={() => moveMember(member.id, 1)}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
                           <Link
                             to={`/members/${member.id}`}
                             aria-label={`View ${member.display_name} history`}
@@ -724,6 +780,33 @@ export function MembersPage({
                         </td>
                         <td className="py-3 pl-3">
                         <div className="flex items-center justify-end gap-1">
+                          {canReorder && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={members[0]?.id === member.id || reorderMutation.isPending}
+                                aria-label={`Move ${member.display_name} up`}
+                                title="Move up (applies across Dashboard, Meals & Reports)"
+                                onClick={() => moveMember(member.id, -1)}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  members[members.length - 1]?.id === member.id ||
+                                  reorderMutation.isPending
+                                }
+                                aria-label={`Move ${member.display_name} down`}
+                                title="Move down (applies across Dashboard, Meals & Reports)"
+                                onClick={() => moveMember(member.id, 1)}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
                           <Link
                             to={`/members/${member.id}`}
                             aria-label={`View ${member.display_name} history`}

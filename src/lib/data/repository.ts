@@ -196,6 +196,7 @@ export interface MessRepository {
   createMember(input: CreateMemberInput, actorMemberId: string): Promise<Member>;
   updateMember(input: UpdateMemberInput, actorMemberId: string): Promise<Member>;
   deleteMemberIfUnused(memberId: string, actorMemberId: string): Promise<DeleteMemberResult>;
+  reorderMembers(orderedMemberIds: string[], actorMemberId: string): Promise<void>;
   listMonths(): Promise<AccountingMonth[]>;
   ensureMonth(monthId: string): Promise<AccountingMonth>;
   getMonthData(monthId: string): Promise<MonthDataBundle>;

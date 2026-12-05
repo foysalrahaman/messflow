@@ -111,7 +111,7 @@ export function createInitialLocalDb(): LocalDbState {
   const { year, month } = parseMonthId(currentMonthId);
   const { startDate, endDate } = getMonthStartEnd(currentMonthId);
 
-  const members: Member[] = INITIAL_MEMBER_SEEDS.map((seed) => ({
+  const members: Member[] = INITIAL_MEMBER_SEEDS.map((seed, idx) => ({
     id: makeUuid(),
     display_name: seed.display_name,
     full_name: seed.display_name,
@@ -124,6 +124,7 @@ export function createInitialLocalDb(): LocalDbState {
     left_on: null,
     initial_opening_balance_paisa: 0,
     notes: null,
+    sort_order: idx + 1,
     created_at: ts,
     updated_at: ts,
   }));
@@ -366,8 +367,10 @@ export class LocalMessRepository implements MessRepository {
   }
 
   async listMembers(): Promise<Member[]> {
-    return structuredClone(this.state.members).sort((a, b) =>
-      a.display_name.localeCompare(b.display_name),
+    return structuredClone(this.state.members).sort(
+      (a, b) =>
+        (a.sort_order ?? 9999) - (b.sort_order ?? 9999) ||
+        a.display_name.localeCompare(b.display_name),
     );
   }
 
@@ -387,6 +390,7 @@ export class LocalMessRepository implements MessRepository {
       throw new Error(`Member "${displayName}" already exists.`);
     }
 
+    const maxOrder = Math.max(0, ...this.state.members.map((m) => m.sort_order ?? 0));
     const ts = nowIso();
     const member: Member = {
       id: makeUuid(),
@@ -401,6 +405,7 @@ export class LocalMessRepository implements MessRepository {
       left_on: null,
       initial_opening_balance_paisa: Math.trunc(input.initial_opening_balance_paisa ?? 0),
       notes: input.notes?.trim() || null,
+      sort_order: maxOrder + 1,
       created_at: ts,
       updated_at: ts,
     };
@@ -418,6 +423,28 @@ export class LocalMessRepository implements MessRepository {
     });
     this.save(next);
     return structuredClone(member);
+  }
+
+  async reorderMembers(orderedMemberIds: string[], actorMemberId: string): Promise<void> {
+    this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    const rank = new Map(orderedMemberIds.map((id, idx) => [id, idx + 1]));
+    let fallback = orderedMemberIds.length + 1;
+    next.members = next.members.map((m) => ({
+      ...m,
+      sort_order: rank.get(m.id) ?? fallback++,
+      updated_at: nowIso(),
+    }));
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'members',
+      record_id: actorMemberId,
+      action: 'REORDER_MEMBERS',
+      actor_member_id: actorMemberId,
+      reason: 'Updated member display order',
+      created_at: nowIso(),
+    });
+    this.save(next);
   }
 
   async updateMember(input: UpdateMemberInput, actorMemberId: string): Promise<Member> {

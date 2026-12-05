@@ -308,7 +308,9 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
   }
 
   let unallocatedHouseholdExpensePaisa = 0;
-  const activeMembers = members.filter((m) => m.is_active);
+  // Shared household costs (utilities, cleaning, shared purchases) split equally across all mess members,
+  // including members marked inactive for daily meals.
+  const splitMembers = members.length > 0 ? members : [];
   const mealSharesForHousehold: WeightShare[] = members
     .map((m) => ({
       key: m.id,
@@ -327,9 +329,9 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
       shares =
         mealSharesForHousehold.length > 0
           ? mealSharesForHousehold
-          : activeMembers.map((m) => ({ key: m.id, weight: 1 }));
+          : splitMembers.map((m) => ({ key: m.id, weight: 1 }));
     } else {
-      shares = activeMembers.map((m) => ({ key: m.id, weight: 1 }));
+      shares = splitMembers.map((m) => ({ key: m.id, weight: 1 }));
     }
 
     if (shares.length === 0) {

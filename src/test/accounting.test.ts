@@ -245,4 +245,54 @@ describe('accounting engine (integer paisa)', () => {
     // Niyam Net = 0 + 600 - (500 + 50) - 300 = -250 BDT (-25000 paisa)
     expect(niyamSummary.netBalancePaisa).toBe(-25000);
   });
+
+  it('splits shared household expenses equally across all members including inactive meal-takers', () => {
+    const db = createInitialLocalDb();
+    const month = db.months[0];
+    const admin = db.members.find((m) => m.role === 'admin')!;
+    const arafat = db.members.find((m) => m.display_name === 'Arafat')!;
+    arafat.is_active = false;
+
+    const report = computeMonthAccounting({
+      month,
+      members: db.members,
+      mealEntries: [],
+      guestMealEntries: [],
+      deposits: [],
+      expenses: [
+        {
+          id: 'hh-1',
+          expense_code: 'EXP-HH-1',
+          idempotency_key: 'hh-k1',
+          month_id: month.id,
+          expense_date: month.start_date,
+          category: 'utilities',
+          is_food_eligible: false,
+          allocation_rule: 'equal_active',
+          amount_paisa: 40000, // 400 BDT split among 4 members = 100 BDT each
+          description: 'WiFi & Shared Supplies',
+          payment_source: 'central_fund',
+          paid_by_member_id: null,
+          approval_status: 'approved',
+          approved_by: admin.id,
+          approved_at: new Date().toISOString(),
+          receipt_path: null,
+          recorded_by: admin.id,
+          is_reversed: false,
+          reversed_at: null,
+          reversed_by: null,
+          reversal_reason: null,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      reimbursements: [],
+      otherIncomes: [],
+      defaultHouseholdRule: 'equal_active',
+    });
+
+    const arafatSummary = report.memberSummaries.find((s) => s.memberId === arafat.id)!;
+    expect(arafatSummary.isActive).toBe(false);
+    expect(arafatSummary.householdLiabilityPaisa).toBe(10000);
+    expect(report.isBalanced).toBe(true);
+  });
 });

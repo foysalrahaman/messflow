@@ -116,8 +116,8 @@ export function MyAccountPage({
     return accounting.memberSummaries.find((s) => s.memberId === targetMember.id) ?? null;
   }, [accounting, targetMember]);
 
-  const activeMemberCount = useMemo(
-    () => Math.max(1, members.filter((m) => m.is_active).length),
+  const billSplitMemberCount = useMemo(
+    () => Math.max(1, members.length),
     [members],
   );
 
@@ -126,7 +126,7 @@ export function MyAccountPage({
     return bills
       .filter((b) => b.is_active)
       .map((b) => {
-        const sharePaisa = Math.round(b.amount_paisa / activeMemberCount);
+        const sharePaisa = Math.round(b.amount_paisa / billSplitMemberCount);
         const payment = billPayments.find(
           (p) => p.bill_id === b.id && p.member_id === targetMember.id,
         );
@@ -138,7 +138,7 @@ export function MyAccountPage({
           paidAmountPaisa: payment?.amount_paisa ?? sharePaisa,
         };
       });
-  }, [bills, billPayments, targetMember, activeMemberCount]);
+  }, [bills, billPayments, targetMember, billSplitMemberCount]);
 
   const totalBillsSharePaisa = useMemo(
     () => memberBills.reduce((acc, item) => acc + item.sharePaisa, 0),
@@ -390,7 +390,7 @@ export function MyAccountPage({
                   <div>
                     <h2 className="text-sm font-bold text-slate-900">Rent, WiFi &amp; Fixed Bills</h2>
                     <p className="text-xs text-slate-500">
-                      Split equally among {activeMemberCount} active member{activeMemberCount > 1 ? 's' : ''}
+                      Split equally among {billSplitMemberCount} mess member{billSplitMemberCount > 1 ? 's' : ''}
                     </p>
                   </div>
                 </div>
@@ -420,7 +420,7 @@ export function MyAccountPage({
                           </span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-slate-500">
-                          Due Day {bill.due_day} · Total {formatBdt(bill.amount_paisa)} ÷ {activeMemberCount}
+                          Due Day {bill.due_day} · Total {formatBdt(bill.amount_paisa)} ÷ {billSplitMemberCount}
                           {paid && paidAt ? ` · Paid ${paidAt.slice(0, 10)}` : ''}
                         </p>
                       </div>

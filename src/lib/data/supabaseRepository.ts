@@ -75,6 +75,7 @@ export class SupabaseMessRepository implements MessRepository {
     const { data, error } = await supabase
       .from('members')
       .select('*')
+      .order('sort_order', { ascending: true })
       .order('display_name', { ascending: true });
     if (error) throw new Error(error.message);
     return (data ?? []) as Member[];
@@ -131,6 +132,15 @@ export class SupabaseMessRepository implements MessRepository {
     });
     if (error) throw new Error(error.message);
     return data as DeleteMemberResult;
+  }
+
+  async reorderMembers(orderedMemberIds: string[], actorMemberId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.rpc('rpc_reorder_members', {
+      p_member_ids: orderedMemberIds,
+      p_actor_member_id: actorMemberId,
+    });
+    if (error) throw new Error(error.message);
   }
 
   async listMonths(): Promise<AccountingMonth[]> {

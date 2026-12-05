@@ -749,8 +749,8 @@ export function AppShell({
                     Bill Due Alert:
                   </span>
                   {upcomingBills.map((b) => {
-                    const activeCount = Math.max(1, members.filter((m) => m.is_active).length);
-                    const mySharePaisa = Math.round(b.amount_paisa / activeCount);
+                    const splitCount = Math.max(1, members.length);
+                    const mySharePaisa = Math.round(b.amount_paisa / splitCount);
                     const left = b.due_day - todayDay;
                     const isToday = left === 0;
                     const when = isToday ? 'DUE TODAY!' : `Due in ${left} day${left > 1 ? 's' : ''}`;
@@ -762,7 +762,7 @@ export function AppShell({
                         <span>{getBillEmoji(b.title)}</span>
                         <span>{b.title}</span>
                         <span className="font-mono-num text-[#762BFF]">{formatBdt(mySharePaisa)}</span>
-                        {activeCount > 1 && (
+                        {splitCount > 1 && (
                           <span className="text-[10px] font-medium text-slate-400">
                             (your share of {formatBdt(b.amount_paisa)})
                           </span>

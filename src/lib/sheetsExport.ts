@@ -45,7 +45,11 @@ export function buildStructuredSheetExport(
 ): StructuredSheetTabs {
   const monthId = bundle.month.id;
   const days = getMonthDates(monthId);
-  const sortedMembers = [...members].sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const sortedMembers = [...members].sort(
+    (a, b) =>
+      (a.sort_order ?? 9999) - (b.sort_order ?? 9999) ||
+      a.display_name.localeCompare(b.display_name),
+  );
   const memberNameMap = new Map(sortedMembers.map((m) => [m.id, m.display_name]));
 
   const report = computeMonthAccounting({

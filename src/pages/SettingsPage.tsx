@@ -78,7 +78,7 @@ export function SettingsPage() {
     enabled: Boolean(currentMember),
   });
 
-  const activeMembers = (membersQuery.data ?? []).filter((m) => m.is_active);
+  const allMembers = membersQuery.data ?? [];
   const billPayments = billPaymentsQuery.data ?? [];
 
   useEffect(() => {
@@ -294,7 +294,7 @@ export function SettingsPage() {
                 currentMember.id,
               );
               if (!editingBillId) {
-                const perMember = activeMembers.length > 0 ? paisa / activeMembers.length : paisa;
+                const perMember = allMembers.length > 0 ? paisa / allMembers.length : paisa;
                 const formattedLastDate = new Date(`${billDueDate}T00:00:00`).toLocaleDateString('en-GB', {
                   day: '2-digit',
                   month: 'short',
@@ -440,7 +440,7 @@ export function SettingsPage() {
             ]}
           />
 
-          {(billsQuery.data ?? []).length > 0 && activeMembers.length > 0 && (
+          {(billsQuery.data ?? []).length > 0 && allMembers.length > 0 && (
             <div className="space-y-3 border-t border-slate-200 pt-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -453,8 +453,8 @@ export function SettingsPage() {
 
               <div className="space-y-3">
                 {(billsQuery.data ?? []).map((bill) => {
-                  const perMemberPaisa = Math.round(bill.amount_paisa / activeMembers.length);
-                  const paidCount = activeMembers.filter((m) =>
+                  const perMemberPaisa = Math.round(bill.amount_paisa / allMembers.length);
+                  const paidCount = allMembers.filter((m) =>
                     billPayments.some((p) => p.bill_id === bill.id && p.member_id === m.id),
                   ).length;
 
@@ -470,13 +470,13 @@ export function SettingsPage() {
                             Total ৳{(bill.amount_paisa / 100).toFixed(2)} · ৳{(perMemberPaisa / 100).toFixed(2)} / member
                           </span>
                         </div>
-                        <Badge tone={paidCount === activeMembers.length ? 'emerald' : 'indigo'}>
-                          Collected {paidCount}/{activeMembers.length}
+                        <Badge tone={paidCount === allMembers.length ? 'emerald' : 'indigo'}>
+                          Collected {paidCount}/{allMembers.length}
                         </Badge>
                       </div>
 
                       <div className="flex flex-wrap gap-2">
-                        {activeMembers.map((member) => {
+                        {allMembers.map((member) => {
                           const isPaid = billPayments.some(
                             (p) => p.bill_id === bill.id && p.member_id === member.id,
                           );

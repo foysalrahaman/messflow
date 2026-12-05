@@ -84,4 +84,17 @@ describe('member core & deletion policy', () => {
     expect(blockedRes.reason).toMatch(/Deactivate the member instead/i);
     expect(blockedRes.dependencies?.deposits).toBe(1);
   });
+
+  it('persists custom member display order via reorderMembers', async () => {
+    const db = createInitialLocalDb();
+    const repo = new LocalMessRepository(db, false);
+    const initial = await repo.listMembers();
+    const admin = initial.find((m) => m.role === 'admin')!;
+
+    const reversedIds = [...initial].reverse().map((m) => m.id);
+    await repo.reorderMembers(reversedIds, admin.id);
+
+    const reordered = await repo.listMembers();
+    expect(reordered.map((m) => m.id)).toEqual(reversedIds);
+  });
 });
