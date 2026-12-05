@@ -18,6 +18,7 @@ import { ExpensesPage } from '@/pages/ExpensesPage';
 import { DepositsPage } from '@/pages/DepositsPage';
 import { CentralFundPage } from '@/pages/CentralFundPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { MyAccountPage } from '@/pages/MyAccountPage';
 import { SettlementsPage } from '@/pages/SettlementsPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { HistoryPage } from '@/pages/HistoryPage';
@@ -86,6 +87,14 @@ function AuthenticatedRoutes() {
           element={
             <ProtectedRoute>
               <DashboardPage activeMonthId={activeMonthId} members={members} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/my-account"
+          element={
+            <ProtectedRoute>
+              <MyAccountPage activeMonthId={activeMonthId} members={members} />
             </ProtectedRoute>
           }
         />
