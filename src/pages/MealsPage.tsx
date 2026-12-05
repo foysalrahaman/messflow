@@ -985,9 +985,14 @@ export function MealsPage({
                               onClick={async () => {
                                 if (!currentMember) return;
                                 await repository.deleteExtraCharge(ch.id, currentMember.id);
-                                await queryClient.invalidateQueries({
-                                  queryKey: ['extra-charges', activeMonthId],
-                                });
+                                await Promise.all([
+                                  queryClient.invalidateQueries({
+                                    queryKey: ['extra-charges', activeMonthId],
+                                  }),
+                                  queryClient.invalidateQueries({
+                                    queryKey: ['month-data', activeMonthId],
+                                  }),
+                                ]);
                               }}
                               className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                             >

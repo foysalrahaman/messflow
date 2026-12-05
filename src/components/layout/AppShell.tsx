@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -124,8 +124,13 @@ export function AppShell({
   isDemoPreview?: boolean;
   children: React.ReactNode;
 }) {
+  const { pathname } = useLocation();
   const { repository, currentMember, isDemoMode, signOut, switchDemoMember, refreshProfile } =
     useAuth();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
   const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

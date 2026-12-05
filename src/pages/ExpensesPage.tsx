@@ -771,6 +771,12 @@ export function ExpensesPage({
     enabled: Boolean(currentMember),
   });
 
+  const extraChargesQuery = useQuery({
+    queryKey: ['extra-charges', activeMonthId],
+    queryFn: () => repository.listExtraCharges(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
   const data = monthQuery.data;
   const isClosed = data?.month.status === 'closed';
   const canRecord = Boolean(currentMember && currentMember.role !== 'viewer' && !isClosed);
@@ -787,8 +793,9 @@ export function ExpensesPage({
       expenses: data.expenses,
       reimbursements: data.reimbursements,
       otherIncomes: data.otherIncomes,
+      extraCharges: extraChargesQuery.data ?? [],
     });
-  }, [data, members]);
+  }, [data, members, extraChargesQuery.data]);
 
   const unpaidMembers = useMemo(
     () => (accounting?.memberSummaries ?? []).filter((m) => m.unpaidReimbursementPaisa > 0),

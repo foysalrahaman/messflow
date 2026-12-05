@@ -69,6 +69,12 @@ export function CentralFundPage({
     enabled: Boolean(currentMember),
   });
 
+  const extraChargesQuery = useQuery({
+    queryKey: ['extra-charges', activeMonthId],
+    queryFn: () => repository.listExtraCharges(activeMonthId),
+    enabled: Boolean(currentMember),
+  });
+
   const data = monthQuery.data;
   const isClosed = data?.month.status === 'closed';
 
@@ -83,8 +89,9 @@ export function CentralFundPage({
       expenses: data.expenses,
       reimbursements: data.reimbursements,
       otherIncomes: data.otherIncomes,
+      extraCharges: extraChargesQuery.data ?? [],
     });
-  }, [data, members]);
+  }, [data, members, extraChargesQuery.data]);
 
   const {
     register,
@@ -184,10 +191,10 @@ export function CentralFundPage({
 
       {fund && (
         <>
-          <Card className="border-teal-200 bg-teal-50/40 p-4">
+          <Card className="border-teal-200 bg-teal-50/40 p-4 dark:border-teal-500/30 dark:bg-teal-950/40">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-medium text-teal-950">
-                <Landmark className="h-4 w-4 text-teal-700" />
+              <div className="flex items-center gap-2 text-xs font-medium text-teal-950 dark:text-teal-100">
+                <Landmark className="h-4 w-4 text-teal-700 dark:text-teal-400" />
                 <span>
                   Opening ({formatBdt(fund.openingBalancePaisa)}) + Deposits (
                   {formatBdt(fund.totalDepositsPaisa)}) + Other Income (
@@ -196,7 +203,7 @@ export function CentralFundPage({
                   {formatBdt(fund.reimbursementsPaidPaisa)})
                 </span>
               </div>
-              <span className="font-mono-num text-lg font-bold text-teal-900">
+              <span className="font-mono-num text-lg font-bold text-teal-900 dark:text-teal-300">
                 Available: {formatBdt(fund.currentFundBalancePaisa)}
               </span>
             </div>
