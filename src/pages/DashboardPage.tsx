@@ -385,8 +385,9 @@ export function DashboardPage({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {getTimeGreeting()}, {currentMember?.display_name ?? 'Member'}
+            <h1 className="text-2xl font-bold tracking-tight text-[#151438]">
+              {getTimeGreeting()},{' '}
+              <span className="text-[#6d00ff]">{currentMember?.display_name ?? 'Member'}</span>
             </h1>
             {data && (
               <Badge tone={data.month.status === 'closed' ? 'slate' : 'emerald'}>
