@@ -507,39 +507,64 @@ export function DashboardPage({
                   const isOverTarget = Boolean(
                     targetRatePaisa && !report.hasZeroMeals && report.liveMillRatePaisa > targetRatePaisa,
                   );
-                  const isOnTarget = Boolean(
-                    targetRatePaisa && !report.hasZeroMeals && report.liveMillRatePaisa <= targetRatePaisa,
+                  const isNearTarget = Boolean(
+                    targetRatePaisa &&
+                      !report.hasZeroMeals &&
+                      !isOverTarget &&
+                      report.liveMillRatePaisa >= targetRatePaisa * 0.9,
                   );
+                  const isUnderTarget = Boolean(
+                    targetRatePaisa && !report.hasZeroMeals && !isOverTarget && !isNearTarget,
+                  );
+                  const diffPaisa = targetRatePaisa ? report.liveMillRatePaisa - targetRatePaisa : 0;
                   return (
                     <div className="space-y-2">
                       <StatCard
-                        tone={isOverTarget ? 'rose' : 'blue'}
+                        tone={isOverTarget ? 'rose' : isNearTarget ? 'peach' : 'blue'}
                         label="Live Mill Rate"
                         value={formatBdt(report.liveMillRatePaisa)}
                         delta={
                           report.hasZeroMeals
                             ? 'No meals yet'
                             : isOverTarget
-                              ? `Over Target (${formatBdt(targetRatePaisa!)})`
-                              : isOnTarget
-                                ? `On Target (${formatBdt(targetRatePaisa!)})`
-                                : millRateDeltaText ?? `${formatMealUnits(report.totalMealUnitsMilli)} meals`
+                              ? `🚨 Over +${formatBdt(diffPaisa)}`
+                              : isNearTarget
+                                ? '⚠️ Near Target'
+                                : isUnderTarget
+                                  ? '✅ On Target'
+                                  : millRateDeltaText ?? `${formatMealUnits(report.totalMealUnitsMilli)} meals`
                         }
                         deltaTone={
                           report.hasZeroMeals
                             ? 'slate'
                             : isOverTarget
                               ? 'rose'
-                              : isOnTarget
-                                ? 'emerald'
-                                : priorTrend && report.liveMillRatePaisa > priorTrend.millRatePaisa
-                                  ? 'amber'
-                                  : 'emerald'
+                              : isNearTarget
+                                ? 'amber'
+                                : isUnderTarget
+                                  ? 'emerald'
+                                  : priorTrend && report.liveMillRatePaisa > priorTrend.millRatePaisa
+                                    ? 'amber'
+                                    : 'emerald'
                         }
-                        hint={`${formatBdt(report.eligibleFoodExpensePaisa)} food ÷ ${formatMealUnits(report.totalMealUnitsMilli)} units`}
+                        hint={
+                          targetRatePaisa
+                            ? isOverTarget
+                              ? `Target: ${formatBdt(targetRatePaisa)} · 🚨 Exceeding goal`
+                              : isNearTarget
+                                ? `Target: ${formatBdt(targetRatePaisa)} · ⚠️ Almost touching target`
+                                : `Target: ${formatBdt(targetRatePaisa)} · ✅ Under budget`
+                            : `Target: Not set · ${formatMealUnits(report.totalMealUnitsMilli)} meals`
+                        }
                         icon={
                           <TrendingUp
-                            className={`h-4 w-4 ${isOverTarget ? 'text-rose-600' : 'text-blue-600'}`}
+                            className={`h-4 w-4 ${
+                              isOverTarget
+                                ? 'text-rose-600'
+                                : isNearTarget
+                                  ? 'text-amber-600'
+                                  : 'text-blue-600'
+                            }`}
                           />
                         }
                       />
