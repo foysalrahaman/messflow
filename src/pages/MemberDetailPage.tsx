@@ -97,8 +97,10 @@ export function MemberDetailPage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === t.id ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+              tab === t.id
+                ? 'border-[#762BFF] bg-[#762BFF] text-white shadow-xs'
+                : 'border-slate-300/90 bg-white text-slate-700 shadow-2xs hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800'
             }`}
           >
             {t.label}

@@ -242,7 +242,7 @@ export function Tabs<T extends string>({
               'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all active:scale-[0.98]',
               active
                 ? 'border-[#762BFF] bg-[#762BFF] text-white shadow-sm'
-                : 'border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-violet-300 hover:bg-violet-50/70 hover:text-violet-800 dark:border-slate-700/70 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:border-violet-500/50 dark:hover:bg-violet-500/15',
+                : 'border-slate-300/90 bg-white text-slate-800 shadow-xs hover:border-violet-400 hover:bg-violet-50 hover:text-violet-800 dark:border-slate-600/80 dark:bg-slate-800/85 dark:text-slate-100 dark:hover:border-violet-500/60 dark:hover:bg-violet-500/20',
             )}
           >
             <span>{item.label}</span>

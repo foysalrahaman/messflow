@@ -407,14 +407,16 @@ export function DepositsPage({
               ))}
             </select>
 
-            <div className="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <div className="flex gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
               {(['all', 'posted', 'reversed'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${
-                    statusFilter === st ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold capitalize transition-all ${
+                    statusFilter === st
+                      ? 'border-[#762BFF] bg-[#762BFF] text-white shadow-xs'
+                      : 'border-slate-300/90 bg-white text-slate-700 shadow-2xs hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800'
                   }`}
                 >
                   {st}

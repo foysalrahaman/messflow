@@ -670,7 +670,7 @@ export function DashboardPage({
                   </p>
                 </div>
 
-                <div className="flex rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
+                <div className="flex gap-1 rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-1">
                   {(
                     [
                       ['spend', 'Spend'],
@@ -682,10 +682,10 @@ export function DashboardPage({
                       key={mode}
                       type="button"
                       onClick={() => setAnalyticsMode(mode)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all ${
                         analyticsMode === mode
-                          ? 'bg-violet-600 text-white shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'border-[#762BFF] bg-[#762BFF] text-white shadow-xs'
+                          : 'border-slate-300/80 bg-white text-slate-700 shadow-2xs hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800'
                       }`}
                     >
                       {label}

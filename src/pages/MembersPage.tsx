@@ -542,16 +542,16 @@ export function MembersPage({
             />
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
             {(['all', 'active', 'inactive'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setStatusFilter(tab)}
-                className={`rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                className={`cursor-pointer rounded-lg border px-3 py-1 text-xs font-semibold capitalize transition-all ${
                   statusFilter === tab
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'border-[#762BFF] bg-[#762BFF] text-white shadow-xs'
+                    : 'border-slate-300/90 bg-white text-slate-700 shadow-2xs hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800'
                 }`}
               >
                 {tab}
