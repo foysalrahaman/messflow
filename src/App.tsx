@@ -165,7 +165,11 @@ function AuthenticatedRoutes() {
           path="/members"
           element={
             <ProtectedRoute>
-              <MembersPage members={members} isLoading={membersQuery.isLoading} />
+              <MembersPage
+                activeMonthId={activeMonthId}
+                members={members}
+                isLoading={membersQuery.isLoading}
+              />
             </ProtectedRoute>
           }
         />

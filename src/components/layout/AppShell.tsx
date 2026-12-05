@@ -27,7 +27,6 @@ import {
   Settings,
   Sparkles,
   Sun,
-  UserPlus,
   Users,
   Wallet,
   X,
@@ -49,7 +48,6 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'core' },
   { to: '/meals', label: 'Daily Meals', icon: CalendarDays, section: 'core' },
-  { to: '/guests', label: 'Guest Meals', icon: UserPlus, section: 'core' },
   { to: '/expenses', label: 'Expenses', icon: Receipt, section: 'finance' },
   { to: '/deposits', label: 'Deposits', icon: Wallet, section: 'finance' },
   { to: '/fund', label: 'Central Fund', icon: Landmark, section: 'finance' },

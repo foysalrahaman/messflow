@@ -20,7 +20,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
-import { Badge, Button, Card, EmptyState, FieldLabel, Modal } from '@/components/ui/Primitives';
+import { Badge, Button, Card, EmptyState, FieldLabel, Modal, Tabs } from '@/components/ui/Primitives';
+import { GuestsPage } from '@/pages/GuestsPage';
+import { getCurrentMonthId } from '@/lib/calendar';
 import { formatBdt, parseBdtToPaisa } from '@/lib/money';
 import type { DeleteMemberResult, Member, MemberRole } from '@/types/domain';
 
@@ -251,7 +253,17 @@ function MemberFormModal({
   );
 }
 
-export function MembersPage({ members, isLoading }: { members: Member[]; isLoading: boolean }) {
+export function MembersPage({
+  activeMonthId,
+  members,
+  isLoading,
+}: {
+  activeMonthId?: string;
+  members: Member[];
+  isLoading: boolean;
+}) {
+  const resolvedMonthId = activeMonthId ?? getCurrentMonthId();
+  const [memberTab, setMemberTab] = useState<'permanent' | 'guests'>('permanent');
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
 
@@ -403,18 +415,34 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
           </p>
         </div>
 
-        <RoleGuard allowed={['admin']}>
-          <Button
-            onClick={() => {
-              setEditingMember(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Member
-          </Button>
-        </RoleGuard>
+        {memberTab === 'permanent' && (
+          <RoleGuard allowed={['admin']}>
+            <Button
+              onClick={() => {
+                setEditingMember(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Member
+            </Button>
+          </RoleGuard>
+        )}
       </div>
+
+      <Tabs
+        value={memberTab}
+        onChange={setMemberTab}
+        items={[
+          { id: 'permanent', label: 'Permanent Members', count: members.length },
+          { id: 'guests', label: 'Guest Members / Add Guest' },
+        ]}
+      />
+
+      {memberTab === 'guests' ? (
+        <GuestsPage activeMonthId={resolvedMonthId} members={members} embedded />
+      ) : (
+        <>
 
       {isAdmin && pendingRequests.length > 0 && (
         <Card className="border-violet-200 bg-violet-50/40 p-4">
@@ -845,6 +873,8 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
           </div>
         </div>
       </Modal>
+        </>
+      )}
     </div>
   );
 }

@@ -254,9 +254,11 @@ function GuestMealModal({
 export function GuestsPage({
   activeMonthId,
   members,
+  embedded = false,
 }: {
   activeMonthId: string;
   members: Member[];
+  embedded?: boolean;
 }) {
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
@@ -316,17 +318,14 @@ export function GuestsPage({
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Guest Meals"
-        subtitle={`${activeMonthId} · Temporary guests remain separate from permanent members and charge to their host`}
-        badge={
-          <Badge tone={isClosed ? 'slate' : 'emerald'}>
-            {isClosed ? 'Month Closed' : 'Open Month'}
-          </Badge>
-        }
-        actions={
-          canAdd && (
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
+            {activeMonthId} · Temporary guests remain separate from permanent members and charge to their host.
+          </p>
+          {canAdd && (
             <Button
+              size="sm"
               onClick={() => {
                 setEditingEntry(null);
                 setModalOpen(true);
@@ -335,9 +334,32 @@ export function GuestsPage({
               <Plus className="h-4 w-4" />
               Log Guest Meal
             </Button>
-          )
-        }
-      />
+          )}
+        </div>
+      ) : (
+        <PageHeader
+          title="Guest Meals"
+          subtitle={`${activeMonthId} · Temporary guests remain separate from permanent members and charge to their host`}
+          badge={
+            <Badge tone={isClosed ? 'slate' : 'emerald'}>
+              {isClosed ? 'Month Closed' : 'Open Month'}
+            </Badge>
+          }
+          actions={
+            canAdd && (
+              <Button
+                onClick={() => {
+                  setEditingEntry(null);
+                  setModalOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Log Guest Meal
+              </Button>
+            )
+          }
+        />
+      )}
 
       {actionError && (
         <AlertBanner tone="error" title="Guest action failed" description={actionError} />
