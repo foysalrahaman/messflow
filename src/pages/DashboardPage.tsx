@@ -21,6 +21,7 @@ import {
   CurrencyText,
   EmptyState,
   FieldLabel,
+  MemberAvatar,
   Modal,
   SkeletonRow,
   StatCard,
@@ -30,13 +31,6 @@ import { computeMonthAccounting, type MemberFinancialSummary } from '@/lib/accou
 import { formatMonthLabel, getMonthDates, shiftMonthId } from '@/lib/calendar';
 import { formatBdt, formatMealUnits, parseBdtToPaisa } from '@/lib/money';
 import type { ExpenseCategory, MealSlot, Member, PaymentMethod, PaymentSource } from '@/types/domain';
-
-const AVATAR_TONES = [
-  'bg-violet-100 text-violet-700',
-  'bg-blue-100 text-blue-700',
-  'bg-emerald-100 text-emerald-700',
-  'bg-amber-100 text-amber-800',
-];
 
 function settlementBadge(status: MemberFinancialSummary['settlementStatus']) {
   if (status === 'member_owes_fund') return <Badge tone="rose">Owes Fund</Badge>;
@@ -60,6 +54,7 @@ export function DashboardPage({
 }) {
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
+  const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
   const [depositModalOpen, setDepositModalOpen] = useState(false);
@@ -929,11 +924,7 @@ export function DashboardPage({
                     className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-[#f8f9fd] px-3.5 py-2.5 transition hover:border-violet-200"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${AVATAR_TONES[i % AVATAR_TONES.length]}`}
-                      >
-                        {r.member.display_name.slice(0, 1).toUpperCase()}
-                      </div>
+                      <MemberAvatar member={r.member} size="sm" colorIndex={i} />
                       <div className="min-w-0">
                         <span className="block truncate text-xs font-bold text-slate-900">
                           {r.member.display_name}
@@ -1148,17 +1139,21 @@ export function DashboardPage({
                   {
                     key: 'name',
                     header: 'Member',
-                    render: (m) => (
-                      <Link
-                        to={`/members/${m.memberId}`}
-                        className="inline-flex items-center gap-2 font-bold text-slate-900 hover:text-violet-700"
-                      >
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-700">
-                          {m.displayName.slice(0, 1).toUpperCase()}
-                        </span>
-                        {m.displayName}
-                      </Link>
-                    ),
+                    render: (m) => {
+                      const memberObj = memberById.get(m.memberId);
+                      return (
+                        <Link
+                          to={`/members/${m.memberId}`}
+                          className="inline-flex items-center gap-2 font-bold text-slate-900 hover:text-violet-700"
+                        >
+                          <MemberAvatar
+                            member={memberObj ?? { display_name: m.displayName }}
+                            size="xs"
+                          />
+                          {m.displayName}
+                        </Link>
+                      );
+                    },
                   },
                   {
                     key: 'dep',

@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
-import { Badge, Button, Card, EmptyState, FieldLabel, Modal, Tabs } from '@/components/ui/Primitives';
+import { Badge, Button, Card, EmptyState, FieldLabel, MemberAvatar, Modal, Tabs } from '@/components/ui/Primitives';
 import { GuestsPage } from '@/pages/GuestsPage';
 import { getCurrentMonthId } from '@/lib/calendar';
 import { formatBdt, parseBdtToPaisa } from '@/lib/money';
@@ -606,7 +606,7 @@ export function MembersPage({
             />
           ) : isMobile ? (
               <div className="space-y-3">
-                {filtered.map((member) => {
+                {filtered.map((member, mIdx) => {
                   const isLastActiveAdmin =
                     member.role === 'admin' && member.is_active && activeAdminCount <= 1;
                   const lockTitle =
@@ -618,16 +618,19 @@ export function MembersPage({
                       className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <Link
-                            to={`/members/${member.id}`}
-                            className="block truncate text-sm font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
-                          >
-                            {member.display_name}
-                          </Link>
-                          <p className="mt-0.5 truncate text-xs text-slate-500">
-                            {member.email ?? member.phone ?? 'No contact linked'}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <MemberAvatar member={member} size="md" colorIndex={mIdx} />
+                          <div className="min-w-0">
+                            <Link
+                              to={`/members/${member.id}`}
+                              className="block truncate text-sm font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
+                            >
+                              {member.display_name}
+                            </Link>
+                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                              {member.email ?? member.phone ?? 'No contact linked'}
+                            </p>
+                          </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <Badge tone={member.role === 'admin' ? 'indigo' : 'slate'}>
@@ -749,17 +752,22 @@ export function MembersPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filtered.map((member) => (
+                    {filtered.map((member, mIdx) => (
                       <tr key={member.id} className="hover:bg-slate-50/70">
                         <td className="py-3 pr-4">
-                          <Link
-                            to={`/members/${member.id}`}
-                            className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
-                          >
-                            {member.display_name}
-                          </Link>
-                          <div className="text-xs whitespace-nowrap text-slate-500">
-                            {member.email ?? member.phone ?? 'No contact linked'}
+                          <div className="flex items-center gap-2.5">
+                            <MemberAvatar member={member} size="md" colorIndex={mIdx} />
+                            <div>
+                              <Link
+                                to={`/members/${member.id}`}
+                                className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
+                              >
+                                {member.display_name}
+                              </Link>
+                              <div className="text-xs whitespace-nowrap text-slate-500">
+                                {member.email ?? member.phone ?? 'No contact linked'}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="px-3 py-3">
