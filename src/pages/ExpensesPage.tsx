@@ -899,9 +899,37 @@ export function ExpensesPage({
     });
   }, [data, members, extraChargesQuery.data]);
 
+  const [keptReimbKeys, setKeptReimbKeys] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('messflow_kept_reimb_v1');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const keepInAccount = (memberId: string, unpaidPaisa: number) => {
+    const key = `${activeMonthId}:${memberId}:${unpaidPaisa}`;
+    setKeptReimbKeys((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev, key];
+      try {
+        window.localStorage.setItem('messflow_kept_reimb_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const unpaidMembers = useMemo(
-    () => (accounting?.memberSummaries ?? []).filter((m) => m.unpaidReimbursementPaisa > 0),
-    [accounting],
+    () =>
+      (accounting?.memberSummaries ?? []).filter(
+        (m) =>
+          m.unpaidReimbursementPaisa > 0 &&
+          !keptReimbKeys.includes(`${activeMonthId}:${m.memberId}:${m.unpaidReimbursementPaisa}`),
+      ),
+    [accounting, keptReimbKeys, activeMonthId],
   );
 
   const memberNameMap = useMemo(() => {
@@ -1016,24 +1044,33 @@ export function ExpensesPage({
         <AlertBanner
           key={m.memberId}
           tone="warning"
-          title={`Reimbursement Payable: ${m.displayName} is owed ${formatBdt(m.unpaidReimbursementPaisa)}`}
-          description={`Approved personal spend: ${formatBdt(m.approvedReimbursementCreditsPaisa)} · Already paid: ${formatBdt(m.reimbursementsPaidPaisa)}`}
+          title={`Personal Spend Credit: ${m.displayName} (${formatBdt(m.unpaidReimbursementPaisa)})`}
+          description={`Already credited to ${m.displayName}'s mess account (+${formatBdt(m.unpaidReimbursementPaisa)}) · Only pay cash back if returning from Central Fund`}
           action={
             !isClosed && (
               <RoleGuard allowed={['admin', 'manager']}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    setReimburseTarget({
-                      memberId: m.memberId,
-                      memberName: m.displayName,
-                      unpaidPaisa: m.unpaidReimbursementPaisa,
-                    })
-                  }
-                >
-                  Pay Reimbursement
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => keepInAccount(m.memberId, m.unpaidReimbursementPaisa)}
+                  >
+                    Keep in Account ✓
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      setReimburseTarget({
+                        memberId: m.memberId,
+                        memberName: m.displayName,
+                        unpaidPaisa: m.unpaidReimbursementPaisa,
+                      })
+                    }
+                  >
+                    Pay Cash Back
+                  </Button>
+                </div>
               </RoleGuard>
             )
           }
