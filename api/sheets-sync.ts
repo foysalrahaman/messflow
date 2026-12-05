@@ -126,9 +126,15 @@ async function verifySupabaseUser(
     }
     return { userId: data.id };
   } catch (err) {
-    const e = err as Error & { cause?: { message?: string; code?: string } };
-    const detail = e.cause?.code || e.cause?.message || e.message || 'fetch failed';
-    return { error: detail };
+    const e = err as Error & { cause?: { message?: string; code?: string; hostname?: string } };
+    const code = e.cause?.code || e.cause?.message || e.message || 'fetch failed';
+    let host = '';
+    try {
+      host = e.cause?.hostname || new URL(supabaseUrl).hostname;
+    } catch {
+      host = supabaseUrl;
+    }
+    return { error: `${code} [host=${host}]` };
   }
 }
 
