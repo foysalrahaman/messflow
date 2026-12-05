@@ -61,26 +61,204 @@ async function getGoogleAccessToken(serviceAccountJson: string): Promise<string>
   return tokenData.access_token;
 }
 
+interface SheetTabInput {
+  title: string;
+  rows: string[][];
+}
+
+function hexToRgbColor(hex: string): { red: number; green: number; blue: number } {
+  const clean = hex.replace('#', '');
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
+  return { red: r, green: g, blue: b };
+}
+
+function getTabThemeHex(title: string): { header: string; soft: string } {
+  if (title.endsWith('_Deposits')) return { header: '#059669', soft: '#ECFDF5' };
+  if (title.endsWith('_Expenses')) return { header: '#D97706', soft: '#FFFBEB' };
+  if (title.endsWith('_Settlement')) return { header: '#4F46E5', soft: '#EEF2FF' };
+  return { header: '#762BFF', soft: '#F3EAFF' };
+}
+
 async function ensureTabsExist(
   spreadsheetId: string,
   accessToken: string,
   tabTitles: string[],
-): Promise<void> {
+): Promise<Map<string, number>> {
   const metaRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties(sheetId,title)`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
   if (!metaRes.ok) {
     throw new Error(`Failed to read target Google Sheet metadata (${metaRes.status}).`);
   }
   const meta = (await metaRes.json()) as {
-    sheets?: Array<{ properties?: { title?: string } }>;
+    sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
   };
-  const existing = new Set((meta.sheets ?? []).map((s) => s.properties?.title).filter(Boolean));
-  const missing = tabTitles.filter((t) => !existing.has(t));
-  if (missing.length === 0) return;
+  const sheetMap = new Map<string, number>();
+  for (const s of meta.sheets ?? []) {
+    if (s.properties?.title && typeof s.properties.sheetId === 'number') {
+      sheetMap.set(s.properties.title, s.properties.sheetId);
+    }
+  }
+  const missing = tabTitles.filter((t) => !sheetMap.has(t));
+  if (missing.length > 0) {
+    const batchRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
+        }),
+      },
+    );
+    if (!batchRes.ok) {
+      throw new Error(`Failed to create reporting tabs in Google Sheet (${batchRes.status}).`);
+    }
+    const batchJson = (await batchRes.json()) as {
+      replies?: Array<{ addSheet?: { properties?: { sheetId?: number; title?: string } } }>;
+    };
+    for (const reply of batchJson.replies ?? []) {
+      const p = reply.addSheet?.properties;
+      if (p?.title && typeof p.sheetId === 'number') {
+        sheetMap.set(p.title, p.sheetId);
+      }
+    }
+  }
+  return sheetMap;
+}
 
-  const batchRes = await fetch(
+async function styleSyncedTabs(
+  spreadsheetId: string,
+  accessToken: string,
+  tabs: SheetTabInput[],
+  sheetMap: Map<string, number>,
+): Promise<void> {
+  const requests: unknown[] = [];
+
+  for (const tab of tabs) {
+    const sheetId = sheetMap.get(tab.title);
+    if (typeof sheetId !== 'number') continue;
+
+    const rowCount = Math.max(tab.rows.length, 1);
+    const colCount = Math.max(...tab.rows.map((r) => r.length), 1);
+    const theme = getTabThemeHex(tab.title);
+    const isSettlement = tab.title.endsWith('_Settlement');
+    const headerRowIndex = isSettlement ? 5 : 0;
+
+    // 1. Set colorful tab indicator
+    requests.push({
+      updateSheetProperties: {
+        properties: {
+          sheetId,
+          tabColorStyle: { rgbColor: hexToRgbColor(theme.header) },
+          gridProperties: { frozenRowCount: isSettlement ? 0 : 1 },
+        },
+        fields: 'tabColorStyle,gridProperties.frozenRowCount',
+      },
+    });
+
+    // 2. Base clean body font & padding
+    requests.push({
+      repeatCell: {
+        range: { sheetId, startRowIndex: 0, endRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: colCount },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 1, green: 1, blue: 1 },
+            textFormat: { fontSize: 10, bold: false, foregroundColor: hexToRgbColor('#0F172A') },
+            verticalAlignment: 'MIDDLE',
+          },
+        },
+        fields: 'userEnteredFormat(backgroundColor,textFormat,verticalAlignment)',
+      },
+    });
+
+    // 3. Soft zebra striping for data rows
+    for (let r = headerRowIndex + 1; r < rowCount; r++) {
+      if ((r - headerRowIndex) % 2 === 0) {
+        requests.push({
+          repeatCell: {
+            range: { sheetId, startRowIndex: r, endRowIndex: r + 1, startColumnIndex: 0, endColumnIndex: colCount },
+            cell: {
+              userEnteredFormat: { backgroundColor: hexToRgbColor('#F8FAFC') },
+            },
+            fields: 'userEnteredFormat.backgroundColor',
+          },
+        });
+      }
+    }
+
+    // 4. Settlement summary card (rows 0..3)
+    if (isSettlement && rowCount > 4) {
+      requests.push({
+        repeatCell: {
+          range: { sheetId, startRowIndex: 0, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: 4 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: hexToRgbColor(theme.soft),
+              textFormat: { bold: true, foregroundColor: hexToRgbColor('#1E1B4B') },
+            },
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat)',
+        },
+      });
+    }
+
+    // 5. Bold colorful header row
+    if (rowCount > headerRowIndex) {
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: headerRowIndex,
+            endRowIndex: headerRowIndex + 1,
+            startColumnIndex: 0,
+            endColumnIndex: colCount,
+          },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: hexToRgbColor(theme.header),
+              textFormat: { bold: true, fontSize: 10, foregroundColor: { red: 1, green: 1, blue: 1 } },
+            },
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat)',
+        },
+      });
+    }
+
+    // 6. Highlight TOTAL row if present
+    const lastRow = tab.rows[rowCount - 1];
+    if (lastRow && String(lastRow[0] ?? '').toUpperCase() === 'TOTAL') {
+      requests.push({
+        repeatCell: {
+          range: { sheetId, startRowIndex: rowCount - 1, endRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: colCount },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: hexToRgbColor(theme.soft),
+              textFormat: { bold: true, foregroundColor: hexToRgbColor('#1E1B4B') },
+            },
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat)',
+        },
+      });
+    }
+
+    // 7. Auto-resize all columns so nothing is clipped
+    requests.push({
+      autoResizeDimensions: {
+        dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: colCount },
+      },
+    });
+  }
+
+  if (requests.length === 0) return;
+
+  await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
     {
       method: 'POST',
@@ -88,14 +266,9 @@ async function ensureTabsExist(
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
-      }),
+      body: JSON.stringify({ requests }),
     },
   );
-  if (!batchRes.ok) {
-    throw new Error(`Failed to create reporting tabs in Google Sheet (${batchRes.status}).`);
-  }
 }
 
 function cleanEnv(value: string | undefined): string | undefined {
@@ -264,7 +437,7 @@ export default async function handler(
 
   try {
     const accessToken = await getGoogleAccessToken(serviceAccountJson);
-    await ensureTabsExist(
+    const sheetMap = await ensureTabsExist(
       body.spreadsheetId,
       accessToken,
       body.tabs.map((t) => t.title),
@@ -293,6 +466,8 @@ export default async function handler(
       const errBody = await writeRes.text();
       throw new Error(`Sheets API write failed (${writeRes.status}): ${errBody}`);
     }
+
+    await styleSyncedTabs(body.spreadsheetId, accessToken, body.tabs, sheetMap);
 
     await adminClient.from('sheets_sync_logs').insert({
       month_id: body.monthId,
