@@ -755,17 +755,24 @@ export function AppShell({
                     Bill Due Alert:
                   </span>
                   {upcomingBills.map((b) => {
+                    const activeCount = Math.max(1, members.filter((m) => m.is_active).length);
+                    const mySharePaisa = Math.round(b.amount_paisa / activeCount);
                     const left = b.due_day - todayDay;
                     const isToday = left === 0;
                     const when = isToday ? 'DUE TODAY!' : `Due in ${left} day${left > 1 ? 's' : ''}`;
                     return (
                       <span
                         key={b.id}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-[#17213A] shadow-2xs ring-1 ring-[#E5EAF3]"
+                        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-[#17213A] shadow-2xs ring-1 ring-[#E5EAF3]"
                       >
                         <span>{getBillEmoji(b.title)}</span>
                         <span>{b.title}</span>
-                        <span className="font-mono-num text-[#762BFF]">{formatBdt(b.amount_paisa)}</span>
+                        <span className="font-mono-num text-[#762BFF]">{formatBdt(mySharePaisa)}</span>
+                        {activeCount > 1 && (
+                          <span className="text-[10px] font-medium text-slate-400">
+                            (your share of {formatBdt(b.amount_paisa)})
+                          </span>
+                        )}
                         <span
                           className={cn(
                             'rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase',
@@ -806,6 +813,8 @@ export function AppShell({
                 Upcoming Bill Deadlines (Next 2 Days)
               </p>
               {upcomingBills.map((b) => {
+                const activeCount = Math.max(1, members.filter((m) => m.is_active).length);
+                const mySharePaisa = Math.round(b.amount_paisa / activeCount);
                 const left = b.due_day - todayDay;
                 return (
                   <div
@@ -818,9 +827,16 @@ export function AppShell({
                         {left === 0 ? 'Last date TODAY!' : `Due in ${left} day(s) (Day ${b.due_day})`}
                       </p>
                     </div>
-                    <span className="font-mono-num font-bold text-slate-900">
-                      {formatBdt(b.amount_paisa)}
-                    </span>
+                    <div className="text-right">
+                      <span className="font-mono-num block font-bold text-slate-900">
+                        {formatBdt(mySharePaisa)}
+                      </span>
+                      {activeCount > 1 && (
+                        <span className="text-[10px] text-slate-500">
+                          of {formatBdt(b.amount_paisa)} ÷ {activeCount}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}
