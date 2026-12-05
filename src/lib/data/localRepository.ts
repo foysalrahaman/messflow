@@ -2132,7 +2132,11 @@ export class LocalMessRepository implements MessRepository {
     input: { member_id: string; charge_date: string; title: string; amount_paisa: number },
     actorMemberId: string,
   ): Promise<ExtraMemberCharge> {
-    const actor = this.assertAdminOrManager(actorMemberId);
+    const actor = this.getActor(actorMemberId);
+    if (actor.role === 'viewer') throw new Error('Viewers cannot add extra charges.');
+    if (actor.role === 'member' && input.member_id !== actor.id) {
+      throw new Error('Members can only add extra charges for themselves.');
+    }
     if (!input.title.trim() || input.amount_paisa <= 0) {
       throw new Error('Item name and positive amount are required.');
     }

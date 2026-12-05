@@ -78,6 +78,7 @@ export function MealsPage({
   const [extraMemberId, setExtraMemberId] = useState<string>('');
   const [extraTitle, setExtraTitle] = useState<string>('');
   const [extraAmount, setExtraAmount] = useState<string>('');
+  const [extraMode, setExtraMode] = useState<'preset' | 'other'>('preset');
   const [extraPresets, setExtraPresets] = useState<ExtraPreset[]>(() => loadExtraPresets());
   const [editingPresets, setEditingPresets] = useState(false);
   const [newPresetTitle, setNewPresetTitle] = useState('');
@@ -924,7 +925,15 @@ export function MealsPage({
               </div>
             )}
 
-            {(currentMember?.role === 'admin' || currentMember?.role === 'manager') && !isClosed && (
+            {currentMember && currentMember.role !== 'viewer' && !isClosed && (() => {
+              const isPrivileged =
+                currentMember.role === 'admin' || currentMember.role === 'manager';
+              const lockPresetInputs = !isPrivileged && extraMode === 'preset';
+              const targetMemberId = isPrivileged
+                ? extraMemberId || displayMembers[0]?.id || currentMember.id
+                : currentMember.id;
+
+              return (
               <div className="space-y-3 rounded-xl border border-[#E5EAF3] bg-[#F3F5FB]/60 p-3.5">
                 <div className="flex flex-wrap gap-1.5">
                   {extraPresets.map((p) => (
@@ -932,12 +941,13 @@ export function MealsPage({
                       key={p.id}
                       type="button"
                       onClick={() => {
+                        setExtraMode('preset');
                         setExtraTitle(p.title);
                         setExtraAmount(p.amt);
                       }}
                       className={cn(
                         'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
-                        extraTitle === p.title
+                        extraMode === 'preset' && extraTitle === p.title
                           ? 'bg-[#762BFF] text-white'
                           : 'border border-[#E5EAF3] bg-white text-[#17213A] hover:border-[#762BFF]/40 hover:bg-[#EDE2FF]',
                       )}
@@ -945,6 +955,22 @@ export function MealsPage({
                       {p.label} (৳{p.amt})
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExtraMode('other');
+                      setExtraTitle('');
+                      setExtraAmount('');
+                    }}
+                    className={cn(
+                      'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                      extraMode === 'other'
+                        ? 'bg-[#762BFF] text-white'
+                        : 'border border-[#E5EAF3] bg-white text-[#17213A] hover:border-[#762BFF]/40 hover:bg-[#EDE2FF]',
+                    )}
+                  >
+                    ✏️ Other (Custom)
+                  </button>
                 </div>
 
                 <form
@@ -952,14 +978,13 @@ export function MealsPage({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!currentMember) return;
-                    const memberId = extraMemberId || displayMembers[0]?.id;
                     const paisa = Math.round(Number.parseFloat(extraAmount) * 100);
-                    if (!memberId || !extraTitle.trim() || !Number.isFinite(paisa) || paisa <= 0) {
+                    if (!targetMemberId || !extraTitle.trim() || !Number.isFinite(paisa) || paisa <= 0) {
                       return;
                     }
                     await repository.addExtraCharge(
                       {
-                        member_id: memberId,
+                        member_id: targetMemberId,
                         charge_date: safeDate,
                         title: extraTitle.trim(),
                         amount_paisa: paisa,
@@ -974,32 +999,52 @@ export function MealsPage({
                     ]);
                   }}
                 >
-                  <select
-                    aria-label="Extra charge member"
-                    value={extraMemberId || displayMembers[0]?.id || ''}
-                    onChange={(e) => setExtraMemberId(e.target.value)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
-                  >
-                    {displayMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.display_name}
-                      </option>
-                    ))}
-                  </select>
+                  {isPrivileged ? (
+                    <select
+                      aria-label="Extra charge member"
+                      value={targetMemberId}
+                      onChange={(e) => setExtraMemberId(e.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
+                    >
+                      {displayMembers.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                      {currentMember.display_name}
+                    </div>
+                  )}
                   <input
                     value={extraTitle}
+                    readOnly={lockPresetInputs}
                     onChange={(e) => setExtraTitle(e.target.value)}
-                    placeholder="Item (e.g., Extra Dim)"
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    placeholder={
+                      extraMode === 'other'
+                        ? 'Other item name...'
+                        : lockPresetInputs
+                          ? 'Select a preset above'
+                          : 'Item (e.g., Extra Dim)'
+                    }
+                    className={cn(
+                      'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs',
+                      lockPresetInputs && 'cursor-not-allowed opacity-80',
+                    )}
                   />
                   <input
                     type="number"
                     min="1"
                     step="0.5"
                     value={extraAmount}
+                    readOnly={lockPresetInputs}
                     onChange={(e) => setExtraAmount(e.target.value)}
-                    placeholder="Amount (BDT)"
-                    className="font-mono-num rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    placeholder={lockPresetInputs ? 'Fixed rate' : 'Amount (BDT)'}
+                    className={cn(
+                      'font-mono-num rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs',
+                      lockPresetInputs && 'cursor-not-allowed opacity-80',
+                    )}
                   />
                   <Button type="submit" size="sm">
                     <Plus className="h-3.5 w-3.5" />
@@ -1007,7 +1052,8 @@ export function MealsPage({
                   </Button>
                 </form>
               </div>
-            )}
+              );
+            })()}
 
             {(extraChargesQuery.data ?? []).length > 0 && (
               <div className="space-y-1.5">
