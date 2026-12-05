@@ -60,9 +60,11 @@ html.dark .bg-\[\#F3F5FB\]\/60 {
   background-color: #0B0F19 !important;
 }
 
+html.dark aside,
 html.dark .bg-\[\#FAFBFE\],
 html.dark .bg-\[\#fafbfe\] {
   background-color: #111827 !important;
+  border-color: #263248 !important;
 }
 
 html.dark .bg-slate-50,
@@ -161,6 +163,77 @@ html.dark thead {
 
 html.dark tbody tr:hover {
   background-color: rgba(139, 92, 246, 0.08) !important;
+}
+
+/* Semantic Pastel Surfaces & High-Contrast Text in Dark Mode */
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/50,
+html.dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-indigo-50 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-teal-700,
+html.dark .text-teal-800,
+html.dark .text-teal-900 {
+  color: #34D399 !important;
+}
+
+html.dark .text-rose-600,
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900 {
+  color: #FB7185 !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #FBBF24 !important;
+}
+
+html.dark .text-blue-600,
+html.dark .text-blue-700,
+html.dark .text-blue-800,
+html.dark .text-indigo-700,
+html.dark .text-indigo-800 {
+  color: #60A5FA !important;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-teal-200,
+html.dark .border-teal-600 {
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: rgba(251, 113, 133, 0.35) !important;
+}
+
+html.dark .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.35) !important;
 }
 
 .bg-bar-stripes {
