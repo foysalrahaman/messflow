@@ -3,6 +3,7 @@ import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from 'react-rout
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { AppShell } from '@/components/layout/AppShell';
+import { AutoSheetsSync } from '@/components/AutoSheetsSync';
 import { LoginPage } from '@/components/auth/LoginPage';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
@@ -77,6 +78,7 @@ function AuthenticatedRoutes() {
       liveMillRatePaisa={liveMillRatePaisa}
       isDemoPreview={isDemoMode}
     >
+      <AutoSheetsSync activeMonthId={activeMonthId} members={members} />
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
