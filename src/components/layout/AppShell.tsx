@@ -66,7 +66,11 @@ function getBillEmoji(title: string): string {
   return '🧾';
 }
 
-function getSuggestedReplies(title: string, body: string): string[] {
+function getSuggestedReplies(
+  title: string,
+  body: string,
+  currentMember: Member | null,
+): string[] {
   const text = `${title} ${body}`.toLowerCase();
   if (
     text.includes('bill') ||
@@ -81,7 +85,13 @@ function getSuggestedReplies(title: string, body: string): string[] {
     return ['Paid ✅', 'Will pay today 💸', 'Got it 👍'];
   }
   if (text.includes('approved a new member') || text.includes('added to the mess')) {
-    return ['Welcome! 🎉', 'Congrats! 👏', '👍'];
+    const isSelf =
+      currentMember &&
+      (text.includes(currentMember.display_name.toLowerCase()) ||
+        (currentMember.email ? text.includes(currentMember.email.toLowerCase()) : false));
+    return isSelf
+      ? ['Thank you! 🙏', 'Happy to join! 😊', '👍']
+      : ['Welcome! 🎉', 'Congrats! 👏', '👍'];
   }
   if (
     text.includes('clean') ||
@@ -120,6 +130,7 @@ export function AppShell({
   const [noticeBody, setNoticeBody] = useState('');
   const [noticeTargetId, setNoticeTargetId] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -790,13 +801,20 @@ export function AppShell({
                     {currentMember && (
                       <div className="space-y-1.5 pt-1">
                         <div className="flex flex-wrap gap-1">
-                          {getSuggestedReplies(n.title, n.body).map((quick) => (
+                          {getSuggestedReplies(n.title, n.body, currentMember).map((quick) => (
                             <button
                               key={quick}
                               type="button"
                               onClick={async () => {
-                                await repository.replyToNotice(n.id, quick, currentMember.id);
-                                await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                                setReplyError(null);
+                                try {
+                                  await repository.replyToNotice(n.id, quick, currentMember.id);
+                                  await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                                } catch (err) {
+                                  setReplyError(
+                                    err instanceof Error ? err.message : 'Failed to send reply.',
+                                  );
+                                }
                               }}
                               className="rounded-full border border-[#E5EAF3] bg-[#F3F5FB] px-2 py-0.5 text-[10px] font-semibold text-[#17213A] transition-colors hover:border-[#762BFF]/40 hover:bg-[#EDE2FF] hover:text-[#762BFF]"
                             >
@@ -804,15 +822,25 @@ export function AppShell({
                             </button>
                           ))}
                         </div>
+                        {replyError && (
+                          <p className="text-[11px] font-medium text-rose-600">{replyError}</p>
+                        )}
                         <form
                           className="flex gap-1.5"
                           onSubmit={async (e) => {
                             e.preventDefault();
                             const draft = (replyDrafts[n.id] ?? '').trim();
                             if (!draft) return;
-                            await repository.replyToNotice(n.id, draft, currentMember.id);
-                            setReplyDrafts((prev) => ({ ...prev, [n.id]: '' }));
-                            await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                            setReplyError(null);
+                            try {
+                              await repository.replyToNotice(n.id, draft, currentMember.id);
+                              setReplyDrafts((prev) => ({ ...prev, [n.id]: '' }));
+                              await queryClient.invalidateQueries({ queryKey: ['mess-notices'] });
+                            } catch (err) {
+                              setReplyError(
+                                err instanceof Error ? err.message : 'Failed to send reply.',
+                              );
+                            }
                           }}
                         >
                         <input
