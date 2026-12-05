@@ -29,7 +29,7 @@ export function SettingsPage() {
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<'rules' | 'bills' | 'sheets' | 'audit'>('rules');
+  const [tab, setTab] = useState<'bills' | 'rules' | 'sheets' | 'audit'>('bills');
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
@@ -164,8 +164,8 @@ export function SettingsPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'rules', label: 'Accounting Rules' },
           { id: 'bills', label: 'Fixed Monthly Bills' },
+          { id: 'rules', label: 'Accounting Rules' },
           { id: 'sheets', label: 'Google Sheets Target' },
           { id: 'audit', label: 'Audit, Backup & Health' },
         ]}

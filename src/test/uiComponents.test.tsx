@@ -24,7 +24,7 @@ describe('Reusable UI Component Library & Screen Designs', () => {
       ['/reports', /Reports & Google Sheets Sync/i],
       ['/settlements', /Member Owes the Central Fund/i],
       ['/history', /Tracked Months/i],
-      ['/settings', /Default Household Expense Allocation Rule/i],
+      ['/settings', /Fixed Monthly Bills/i],
     ];
 
     for (const [route, expected] of routes) {
