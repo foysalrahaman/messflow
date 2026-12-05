@@ -851,11 +851,10 @@ export function ExpensesPage({
   const { repository, currentMember } = useAuth();
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<'expenses' | 'reimbursements'>('expenses');
+  const [tab, setTab] = useState<'expenses' | 'reimbursements' | 'archived'>('expenses');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'central_fund' | 'personal_member'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'posted' | 'reversed'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
@@ -965,13 +964,16 @@ export function ExpensesPage({
   });
 
   const expenses = data?.expenses ?? [];
+  const postedExpenses = useMemo(() => expenses.filter((e) => !e.is_reversed), [expenses]);
+  const archivedExpenses = useMemo(() => expenses.filter((e) => e.is_reversed), [expenses]);
+  const isAdminOrManager = currentMember?.role === 'admin' || currentMember?.role === 'manager';
+
   const filteredExpenses = useMemo(() => {
+    const baseList = tab === 'archived' && isAdminOrManager ? archivedExpenses : postedExpenses;
     const q = search.trim().toLowerCase();
-    return expenses.filter((e) => {
+    return baseList.filter((e) => {
       if (categoryFilter !== 'all' && e.category !== categoryFilter) return false;
       if (sourceFilter !== 'all' && e.payment_source !== sourceFilter) return false;
-      if (statusFilter === 'posted' && e.is_reversed) return false;
-      if (statusFilter === 'reversed' && !e.is_reversed) return false;
       if (!q) return true;
       const payer = e.paid_by_member_id ? (memberNameMap.get(e.paid_by_member_id) ?? '').toLowerCase() : 'central fund';
       return (
@@ -981,7 +983,7 @@ export function ExpensesPage({
         payer.includes(q)
       );
     });
-  }, [expenses, categoryFilter, sourceFilter, statusFilter, search, memberNameMap]);
+  }, [tab, isAdminOrManager, archivedExpenses, postedExpenses, categoryFilter, sourceFilter, search, memberNameMap]);
 
   return (
     <div className="space-y-5">
@@ -1064,17 +1066,20 @@ export function ExpensesPage({
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'expenses', label: 'Expense Ledger', count: expenses.length },
+          { id: 'expenses', label: 'Expense Ledger', count: postedExpenses.length },
           {
             id: 'reimbursements',
             label: 'Reimbursement Payouts',
             count: data?.reimbursements.length ?? 0,
           },
+          ...(isAdminOrManager
+            ? [{ id: 'archived' as const, label: 'Archived / Reversed', count: archivedExpenses.length }]
+            : []),
         ]}
       />
 
       <Card className="space-y-4 p-4">
-        {tab === 'expenses' ? (
+        {tab === 'expenses' || tab === 'archived' ? (
           <>
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="relative w-full lg:max-w-xs">
@@ -1113,21 +1118,6 @@ export function ExpensesPage({
                   <option value="central_fund">Central Fund</option>
                   <option value="personal_member">Personal Member</option>
                 </select>
-
-                <div className="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
-                  {(['all', 'posted', 'reversed'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStatusFilter(st)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${
-                        statusFilter === st ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ))}
-                </div>
               </div>
             </div>
 

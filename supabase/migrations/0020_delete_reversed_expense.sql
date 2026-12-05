@@ -55,6 +55,11 @@ BEGIN
     'Admin removed reversed expense entry'
   );
 
+  -- Clear self-referencing supersedes pointer on newer edited versions before deleting
+  UPDATE public.expenses
+  SET supersedes_expense_id = NULL
+  WHERE supersedes_expense_id = p_expense_id;
+
   DELETE FROM public.expenses WHERE id = p_expense_id;
 END;
 $$;
