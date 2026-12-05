@@ -47,7 +47,7 @@ export function MyAccountPage({
 }) {
   const { repository, currentMember } = useAuth();
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
-  const [historyTab, setHistoryTab] = useState<'extra' | 'deposits' | 'meals'>('extra');
+  const [historyTab, setHistoryTab] = useState<'meals' | 'extra' | 'deposits'>('meals');
 
   const isAdminOrManager = currentMember?.role === 'admin' || currentMember?.role === 'manager';
   const targetMember = useMemo(() => {
@@ -458,13 +458,13 @@ export function MyAccountPage({
                 value={historyTab}
                 onChange={setHistoryTab}
                 items={[
+                  { id: 'meals', label: 'Meal Log', count: memberDailyMeals.length },
                   { id: 'extra', label: 'Extra Items', count: memberExtraCharges.length },
                   {
                     id: 'deposits',
                     label: 'Deposits & Personal Spend',
                     count: memberDeposits.length + memberPersonalExpenses.length,
                   },
-                  { id: 'meals', label: 'Meal Log', count: memberDailyMeals.length },
                 ]}
               />
             </div>
