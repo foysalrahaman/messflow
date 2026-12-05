@@ -149,12 +149,14 @@ export function StatCard({
 }) {
   const effectiveTone: StatTone = tone ?? (highlighted ? 'lavender' : 'default');
   const surfaceStyles: Record<StatTone, string> = {
-    default: 'border-slate-200/80 bg-white',
-    blue: 'border-blue-200/60 bg-gradient-to-br from-[#dce6ff] via-[#e8efff] to-[#f3f6ff]',
-    lavender: 'border-violet-200/60 bg-gradient-to-br from-[#e3d7ff] via-[#ece3ff] to-[#f6f1ff]',
-    mint: 'border-emerald-200/60 bg-gradient-to-br from-[#c9f3d8] via-[#ddf9e7] to-[#effdf4]',
-    peach: 'border-orange-200/60 bg-gradient-to-br from-[#fde5d8] via-[#feefe7] to-[#fff7f3]',
-    rose: 'border-rose-300 bg-gradient-to-br from-[#ffdce1] via-[#ffecef] to-[#fff6f7]',
+    default: 'border-slate-200/80 bg-white dark:border-[#263248] dark:bg-[#151C2C]',
+    blue: 'border-blue-200/60 bg-gradient-to-br from-[#dce6ff] via-[#e8efff] to-[#f3f6ff] dark:border-blue-500/30 dark:from-[#172554]/80 dark:via-[#1E293B] dark:to-[#151C2C]',
+    lavender:
+      'border-violet-200/60 bg-gradient-to-br from-[#e3d7ff] via-[#ece3ff] to-[#f6f1ff] dark:border-violet-500/35 dark:from-[#2E1065]/75 dark:via-[#1F1A38] dark:to-[#151C2C]',
+    mint: 'border-emerald-200/60 bg-gradient-to-br from-[#c9f3d8] via-[#ddf9e7] to-[#effdf4] dark:border-emerald-500/30 dark:from-[#064E3B]/70 dark:via-[#122B27] dark:to-[#151C2C]',
+    peach:
+      'border-orange-200/60 bg-gradient-to-br from-[#fde5d8] via-[#feefe7] to-[#fff7f3] dark:border-amber-500/30 dark:from-[#451A03]/70 dark:via-[#291B14] dark:to-[#151C2C]',
+    rose: 'border-rose-300 bg-gradient-to-br from-[#ffdce1] via-[#ffecef] to-[#fff6f7] dark:border-rose-500/40 dark:from-[#4C0519]/75 dark:via-[#2D1420] dark:to-[#151C2C]',
   };
   const orbColors: Record<StatTone, string> = {
     default: 'hidden',
@@ -203,12 +205,12 @@ export function CurrencyText({
   className?: string;
 }) {
   const toneClass = !colorSemantic
-    ? 'text-slate-900'
+    ? 'text-slate-900 dark:text-slate-100'
     : paisa > 0
-      ? 'text-emerald-700'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : paisa < 0
-        ? 'text-rose-700'
-        : 'text-slate-600';
+        ? 'text-rose-700 dark:text-rose-400'
+        : 'text-slate-600 dark:text-slate-400';
 
   return <span className={cn('font-mono-num shrink-0 whitespace-nowrap font-semibold', toneClass, className)}>{formatBdt(paisa)}</span>;
 }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   body {
@@ -32,6 +33,134 @@
 
 .animate-fade-in-up {
   animation: fadeInUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================================
+   MESSFLOW Luxury Midnight Indigo-Violet Dark Mode
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #0B0F19;
+  color: #F1F5F9;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/90,
+html.dark .bg-white\/95,
+html.dark .bg-white\/75 {
+  background-color: #151C2C !important;
+}
+
+html.dark .bg-\[\#F3F5FB\],
+html.dark .bg-\[\#f4f6fb\],
+html.dark .bg-\[\#F3F5FB\]\/60 {
+  background-color: #0B0F19 !important;
+}
+
+html.dark .bg-\[\#FAFBFE\],
+html.dark .bg-\[\#fafbfe\] {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/75,
+html.dark .bg-\[\#f8f9fd\],
+html.dark .bg-\[\#f6f7fb\],
+html.dark .bg-\[\#edf0f8\] {
+  background-color: #1C2538 !important;
+}
+
+html.dark .bg-\[\#EDE2FF\],
+html.dark .bg-\[\#EDE2FF\]\/70,
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/50,
+html.dark .bg-violet-50\/70,
+html.dark .bg-violet-100,
+html.dark .bg-violet-100\/80,
+html.dark .bg-\[\#F3EAFF\]\/35,
+html.dark .bg-\[\#F3EAFF\]\/45,
+html.dark .bg-\[\#F3EAFF\]\/55 {
+  background-color: rgba(118, 43, 255, 0.16) !important;
+}
+
+html.dark .from-\[\#F3EAFF\].to-\[\#E9DAFF\] {
+  background-image: linear-gradient(135deg, #21173D 0%, #19152E 100%) !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-\[\#17213A\],
+html.dark .text-\[\#151438\] {
+  color: #F1F5F9 !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400,
+html.dark .text-\[\#71819F\] {
+  color: #94A3B8 !important;
+}
+
+html.dark .text-\[\#6d00ff\],
+html.dark .text-\[\#762BFF\],
+html.dark .text-violet-700,
+html.dark .text-violet-800,
+html.dark .text-violet-900 {
+  color: #A78BFA !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/75,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-300,
+html.dark .border-\[\#E5EAF3\],
+html.dark .border-slate-100 {
+  border-color: #263248 !important;
+}
+
+html.dark .border-\[\#DFCFFF\],
+html.dark .border-violet-200,
+html.dark .border-violet-200\/80 {
+  border-color: rgba(139, 92, 246, 0.35) !important;
+}
+
+html.dark .ring-\[\#E5EAF3\],
+html.dark .ring-slate-200\/70,
+html.dark .ring-slate-200\/80 {
+  --tw-ring-color: #263248 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #0F172A !important;
+  color: #F1F5F9 !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748B !important;
+}
+
+html.dark thead {
+  background-color: #1C2538 !important;
+}
+
+html.dark tbody tr:hover {
+  background-color: rgba(139, 92, 246, 0.08) !important;
 }
 
 .bg-bar-stripes {
