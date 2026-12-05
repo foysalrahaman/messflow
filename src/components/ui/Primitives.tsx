@@ -227,7 +227,7 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className="flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-100/75 p-1 sm:flex-wrap"
+      className="flex flex-nowrap gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 sm:flex-wrap"
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -239,10 +239,10 @@ export function Tabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap transition-all',
+              'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all active:scale-[0.98]',
               active
-                ? 'bg-[#762BFF] text-white shadow-2xs'
-                : 'text-[#71819F] hover:text-[#17213A]',
+                ? 'border-[#762BFF] bg-[#762BFF] text-white shadow-sm'
+                : 'border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-violet-300 hover:bg-violet-50/70 hover:text-violet-800 dark:border-slate-700/70 dark:bg-slate-800/75 dark:text-slate-200 dark:hover:border-violet-500/50 dark:hover:bg-violet-500/15',
             )}
           >
             <span>{item.label}</span>
