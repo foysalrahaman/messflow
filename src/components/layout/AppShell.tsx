@@ -807,8 +807,8 @@ export function AppShell({
                 Upcoming Bill Deadlines (Next 2 Days)
               </p>
               {upcomingBills.map((b) => {
-                const activeCount = Math.max(1, members.filter((m) => m.is_active).length);
-                const mySharePaisa = Math.round(b.amount_paisa / activeCount);
+                const splitCount = Math.max(1, members.length);
+                const mySharePaisa = Math.round(b.amount_paisa / splitCount);
                 const left = b.due_day - todayDay;
                 return (
                   <div
@@ -825,9 +825,9 @@ export function AppShell({
                       <span className="font-mono-num block font-bold text-slate-900">
                         {formatBdt(mySharePaisa)}
                       </span>
-                      {activeCount > 1 && (
+                      {splitCount > 1 && (
                         <span className="text-[10px] text-slate-500">
-                          of {formatBdt(b.amount_paisa)} ÷ {activeCount}
+                          of {formatBdt(b.amount_paisa)} ÷ {splitCount}
                         </span>
                       )}
                     </div>
