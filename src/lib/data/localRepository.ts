@@ -1339,6 +1339,29 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(updated);
   }
 
+  async deleteReversedExpense(expenseId: string, actorMemberId: string): Promise<void> {
+    const actor = this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.expenses.findIndex((e) => e.id === expenseId);
+    if (idx === -1) throw new Error('Expense not found.');
+    const existing = next.expenses[idx];
+    if (!existing.is_reversed) {
+      throw new Error('Only already-reversed expenses can be permanently removed.');
+    }
+    this.resolveOpenMonthForDate(next, existing.expense_date);
+    next.expenses.splice(idx, 1);
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'expenses',
+      record_id: existing.id,
+      action: 'REVERSED_EXPENSE_DELETED',
+      actor_member_id: actor.id,
+      reason: 'Admin removed reversed expense entry',
+      created_at: nowIso(),
+    });
+    this.save(next);
+  }
+
   async payReimbursement(
     input: PayReimbursementInput,
     actorMemberId: string,

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Check, Eye, Paperclip, Pencil, Plus, Receipt, Search, X } from 'lucide-react';
+import { Ban, Check, Eye, Paperclip, Pencil, Plus, Receipt, Search, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
@@ -936,6 +936,21 @@ export function ExpensesPage({
     onError: (err) => setActionError(normalizeAppError(err).message),
   });
 
+  const deleteReversedExpenseMutation = useMutation({
+    mutationFn: async (expenseId: string) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.deleteReversedExpense(expenseId, currentMember.id);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] }),
+        queryClient.invalidateQueries({ queryKey: ['audit-logs'] }),
+      ]);
+    },
+    onError: (err) => setActionError(normalizeAppError(err).message),
+  });
+
   const reverseReimbMutation = useMutation({
     mutationFn: async (vars: { id: string; reason: string }) => {
       if (!currentMember) throw new Error('Not signed in');
@@ -1260,6 +1275,18 @@ export function ExpensesPage({
                               <Ban className="h-3.5 w-3.5" />
                             </button>
                           </>
+                        )}
+                        {currentMember?.role === 'admin' && !isClosed && e.is_reversed && (
+                          <button
+                            type="button"
+                            title="Delete reversed entry"
+                            aria-label={`Delete reversed expense ${e.expense_code}`}
+                            disabled={deleteReversedExpenseMutation.isPending}
+                            onClick={() => deleteReversedExpenseMutation.mutate(e.id)}
+                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         )}
                       </div>
                     ),
