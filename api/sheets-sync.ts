@@ -106,9 +106,10 @@ export default async function handler(
     return;
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL)?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY)?.trim();
+  const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
 
   if (!supabaseUrl || !serviceRoleKey) {
     res.status(500).json({ error: 'Server Supabase configuration missing.' });
@@ -122,10 +123,24 @@ export default async function handler(
     return;
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey);
-  const { data: userData, error: userErr } = await adminClient.auth.getUser(token);
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  let { data: userData, error: userErr } = await adminClient.auth.getUser(token);
+  if ((userErr || !userData.user) && anonKey) {
+    const anonClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const fallback = await anonClient.auth.getUser(token);
+    if (!fallback.error && fallback.data.user) {
+      userData = fallback.data;
+      userErr = null;
+    }
+  }
   if (userErr || !userData.user) {
-    res.status(401).json({ error: 'Invalid Supabase session.' });
+    res.status(401).json({
+      error: `Invalid Supabase session${userErr?.message ? ` (${userErr.message})` : ''}. Please sign out and sign in again.`,
+    });
     return;
   }
 

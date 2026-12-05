@@ -649,9 +649,14 @@ export class SupabaseMessRepository implements MessRepository {
   async syncMonthToSheets(input: SyncSheetsInput): Promise<SyncSheetsResult> {
     const supabase = getSupabaseClient();
     const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
+    let token = sessionData.session?.access_token;
+    const expiresAt = sessionData.session?.expires_at ?? 0;
+    if (!token || expiresAt * 1000 < Date.now() + 30_000) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      token = refreshed.session?.access_token ?? token;
+    }
     if (!token) {
-      return { status: 'failed', message: 'Authentication session required for Google Sheets sync.' };
+      return { status: 'failed', message: 'Authentication session required for Google Sheets sync. Please sign out and sign in again.' };
     }
 
     try {
