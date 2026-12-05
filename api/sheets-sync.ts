@@ -40,7 +40,8 @@ async function getGoogleAccessToken(serviceAccountJson: string): Promise<string>
   const sign = crypto.createSign('RSA-SHA256');
   sign.update(`${header}.${claim}`);
   sign.end();
-  const signature = base64Url(sign.sign(creds.private_key));
+  const normalizedPrivateKey = creds.private_key.replace(/\\n/g, '\n');
+  const signature = base64Url(sign.sign(normalizedPrivateKey));
   const assertion = `${header}.${claim}.${signature}`;
 
   const tokenRes = await fetch(creds.token_uri ?? 'https://oauth2.googleapis.com/token', {
@@ -97,6 +98,40 @@ async function ensureTabsExist(
   }
 }
 
+function cleanEnv(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  return value.trim().replace(/^['"]|['"]$/g, '');
+}
+
+async function verifySupabaseUser(
+  supabaseUrl: string,
+  apiKey: string,
+  token: string,
+): Promise<{ userId?: string; error?: string }> {
+  try {
+    const resp = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      return { error: `HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}` };
+    }
+    const data = (await resp.json()) as { id?: string };
+    if (!data.id) {
+      return { error: 'No user id in auth response' };
+    }
+    return { userId: data.id };
+  } catch (err) {
+    const e = err as Error & { cause?: { message?: string; code?: string } };
+    const detail = e.cause?.code || e.cause?.message || e.message || 'fetch failed';
+    return { error: detail };
+  }
+}
+
 export default async function handler(
   req: { method?: string; headers: Record<string, string | undefined>; body?: SyncRequestBody },
   res: { status: (code: number) => { json: (data: unknown) => void } },
@@ -106,10 +141,10 @@ export default async function handler(
     return;
   }
 
-  const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL)?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY)?.trim();
-  const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
+  const supabaseUrl = cleanEnv(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL)?.replace(/\/+$/, '');
+  const serviceRoleKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const anonKey = cleanEnv(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+  const serviceAccountJson = cleanEnv(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
 
   if (!supabaseUrl || !serviceRoleKey) {
     res.status(500).json({ error: 'Server Supabase configuration missing.' });
@@ -123,31 +158,25 @@ export default async function handler(
     return;
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  let { data: userData, error: userErr } = await adminClient.auth.getUser(token);
-  if ((userErr || !userData.user) && anonKey) {
-    const anonClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const fallback = await anonClient.auth.getUser(token);
-    if (!fallback.error && fallback.data.user) {
-      userData = fallback.data;
-      userErr = null;
-    }
+  let authResult = await verifySupabaseUser(supabaseUrl, serviceRoleKey, token);
+  if (!authResult.userId && anonKey) {
+    authResult = await verifySupabaseUser(supabaseUrl, anonKey, token);
   }
-  if (userErr || !userData.user) {
+  if (!authResult.userId) {
     res.status(401).json({
-      error: `Invalid Supabase session${userErr?.message ? ` (${userErr.message})` : ''}. Please sign out and sign in again.`,
+      error: `Invalid Supabase session (${authResult.error ?? 'unknown'}).`,
     });
     return;
   }
 
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
   const { data: actorMember } = await adminClient
     .from('members')
     .select('id, role')
-    .eq('auth_user_id', userData.user.id)
+    .eq('auth_user_id', authResult.userId)
     .single();
 
   if (!actorMember || !['admin', 'manager'].includes(actorMember.role)) {
