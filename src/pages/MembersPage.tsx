@@ -265,6 +265,10 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
   const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
 
   const isAdmin = currentMember?.role === 'admin';
+  const activeAdminCount = useMemo(
+    () => members.filter((m) => m.role === 'admin' && m.is_active).length,
+    [members],
+  );
 
   const joinRequestsQuery = useQuery({
     queryKey: ['join-requests'],
@@ -593,34 +597,48 @@ export function MembersPage({ members, isLoading }: { members: Member[]; isLoadi
                               <Pencil className="h-4 w-4" />
                             </button>
 
-                            <button
-                              type="button"
-                              aria-label={
-                                member.is_active
-                                  ? `Deactivate ${member.display_name}`
-                                  : `Activate ${member.display_name}`
-                              }
-                              onClick={() => toggleActiveMutation.mutate(member)}
-                              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                            >
-                              {member.is_active ? (
-                                <UserX className="h-4 w-4" />
-                              ) : (
-                                <UserCheck className="h-4 w-4" />
-                              )}
-                            </button>
+                            {(() => {
+                              const isLastActiveAdmin =
+                                member.role === 'admin' && member.is_active && activeAdminCount <= 1;
+                              const lockTitle =
+                                'Promote another member to Admin before deactivating or deleting the last Admin.';
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isLastActiveAdmin}
+                                    title={isLastActiveAdmin ? lockTitle : undefined}
+                                    aria-label={
+                                      member.is_active
+                                        ? `Deactivate ${member.display_name}`
+                                        : `Activate ${member.display_name}`
+                                    }
+                                    onClick={() => toggleActiveMutation.mutate(member)}
+                                    className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-35"
+                                  >
+                                    {member.is_active ? (
+                                      <UserX className="h-4 w-4" />
+                                    ) : (
+                                      <UserCheck className="h-4 w-4" />
+                                    )}
+                                  </button>
 
-                            <button
-                              type="button"
-                              aria-label={`Delete ${member.display_name}`}
-                              onClick={() => {
-                                setDeleteResult(null);
-                                setDeleteTarget(member);
-                              }}
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                                  <button
+                                    type="button"
+                                    disabled={isLastActiveAdmin}
+                                    title={isLastActiveAdmin ? lockTitle : undefined}
+                                    aria-label={`Delete ${member.display_name}`}
+                                    onClick={() => {
+                                      setDeleteResult(null);
+                                      setDeleteTarget(member);
+                                    }}
+                                    className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-35"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </>
+                              );
+                            })()}
                           </RoleGuard>
                         </div>
                       </td>
