@@ -16,7 +16,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   PartyPopper,
@@ -464,7 +463,7 @@ export function AppShell({
           />
           <div className="relative flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-              <span className="text-sm font-bold text-slate-900">MESSFLOW Navigation</span>
+              <span className="text-sm font-bold text-slate-900">MESSFLOW Menu</span>
               <button
                 type="button"
                 aria-label="Close navigation"
@@ -474,43 +473,19 @@ export function AppShell({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Mobile menu">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
-                        isActive
-                          ? 'bg-violet-100/80 font-semibold text-violet-800'
-                          : 'text-slate-600 hover:bg-slate-100',
-                      )
-                    }
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </NavLink>
-                );
-              })}
-            </nav>
-
             {currentMember && (
-              <div className="border-t border-slate-200/70 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="border-b border-slate-200/70 p-3">
                 <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       {currentMember.avatar_url ? (
                         <img
                           src={currentMember.avatar_url}
                           alt={currentMember.display_name}
-                          className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
+                          className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
                         />
                       ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
                           {currentMember.display_name.slice(0, 1).toUpperCase()}
                         </div>
                       )}
@@ -518,11 +493,9 @@ export function AppShell({
                         <span className="block truncate text-xs font-bold text-slate-800">
                           {currentMember.display_name}
                         </span>
-                        {currentMember.room_number && (
-                          <span className="block truncate text-[10px] text-slate-400">
-                            {currentMember.room_number}
-                          </span>
-                        )}
+                        <span className="block truncate text-[10px] text-slate-500">
+                          {currentMember.room_number || currentMember.email || 'Mess Member'}
+                        </span>
                       </div>
                     </div>
                     <Badge tone={currentMember.role === 'admin' ? 'indigo' : 'slate'}>
@@ -581,6 +554,29 @@ export function AppShell({
                 </div>
               </div>
             )}
+            <nav className="flex-1 space-y-1 overflow-y-auto p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" aria-label="Mobile menu">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
+                        isActive
+                          ? 'bg-violet-100/80 font-semibold text-violet-800'
+                          : 'text-slate-600 hover:bg-slate-100',
+                      )
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
           </div>
         </div>
       )}
@@ -588,21 +584,12 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Structured Top Navigation */}
-        <header className="sticky top-0 z-30 flex min-h-14 flex-nowrap items-center justify-between gap-1.5 border-b border-slate-200/70 bg-white/90 px-2.5 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur-xs sm:min-h-16 sm:gap-2 sm:px-4 lg:px-6 print:hidden">
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              aria-label="Open navigation"
-              onClick={() => setMobileNavOpen(true)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-
+        <header className="sticky top-0 z-30 flex min-h-14 flex-nowrap items-center justify-between gap-1.5 border-b border-slate-200/70 bg-white/90 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur-xs sm:min-h-16 sm:gap-2 sm:px-4 lg:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <Link
               to="/dashboard"
               aria-label="MessFlow Dashboard"
-              className="hidden shrink-0 items-center gap-1.5 rounded-lg transition-opacity hover:opacity-85 min-[380px]:flex lg:hidden"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg transition-opacity hover:opacity-85 lg:hidden"
             >
               <img
                 src="/logo.png"
@@ -1089,8 +1076,8 @@ export function AppShell({
           onClick={() => setMobileNavOpen(true)}
           className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500"
         >
-          <MoreHorizontal className="h-4 w-4" />
-          <span>More</span>
+          <Menu className="h-4 w-4" />
+          <span>Menu</span>
         </button>
       </nav>
 

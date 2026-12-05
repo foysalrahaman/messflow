@@ -400,7 +400,7 @@ export function DashboardPage({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {currentMember?.role === 'admin' && (
             <button
               type="button"
@@ -409,25 +409,25 @@ export function DashboardPage({
                 setDepError(null);
                 setDepositModalOpen(true);
               }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-2xs transition-colors hover:bg-emerald-100"
+              className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-2 text-[11px] font-semibold whitespace-nowrap text-emerald-800 shadow-2xs transition-colors hover:bg-emerald-100 sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
-              <Wallet className="h-3.5 w-3.5" />
-              Add Deposit
+              <Wallet className="h-3.5 w-3.5 shrink-0" />
+              <span>+ Deposit</span>
             </button>
           )}
           <Link
             to="/expenses"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+            className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-[11px] font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 sm:gap-1.5 sm:px-3.5 sm:text-xs"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Add Expense
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span>+ Expense</span>
           </Link>
           <Link
             to="/meals"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-violet-700"
+            className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl bg-violet-600 px-2 py-2 text-[11px] font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-violet-700 sm:gap-1.5 sm:px-3.5 sm:text-xs"
           >
-            <CalendarDays className="h-3.5 w-3.5" />
-            Manage Meals
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+            <span>Meals</span>
           </Link>
         </div>
       </div>
@@ -641,9 +641,8 @@ export function DashboardPage({
                 </div>
               </div>
 
-              <div className="mt-4 overflow-x-auto pb-1">
-                <div className="min-w-[500px] sm:min-w-0">
-                  <div className="flex h-28 items-end gap-[3px]">
+              <div className="mt-4">
+                <div className="flex h-28 items-end gap-[2px] sm:gap-[3px]">
                   {dailyAnalytics.map((day) => {
                     const isSelected = activeDayRow?.date === day.date;
                     const metric =
@@ -686,9 +685,10 @@ export function DashboardPage({
                     );
                   })}
                 </div>
-                <div className="mt-1.5 flex items-center gap-[3px]">
+                <div className="mt-1.5 flex items-center gap-[2px] sm:gap-[3px]">
                   {dailyAnalytics.map((day, idx) => {
                     const isSelected = activeDayRow?.date === day.date;
+                    const showOnMobile = (idx + 1) % 2 === 1;
                     return (
                       <button
                         key={day.date}
@@ -700,11 +700,10 @@ export function DashboardPage({
                             : 'text-slate-400 hover:text-slate-700'
                         }`}
                       >
-                        {idx + 1}
+                        <span className={showOnMobile ? 'inline' : 'hidden sm:inline'}>{idx + 1}</span>
                       </button>
                     );
                   })}
-                  </div>
                 </div>
               </div>
 
@@ -876,29 +875,34 @@ export function DashboardPage({
                   </select>
                 </div>
 
-                <div className="overflow-x-auto pb-1">
-                  <div className="flex h-28 min-w-[500px] items-end gap-1 rounded-2xl border border-[#E5EAF3] bg-[#F3F5FB]/60 px-3 pt-4 pb-2 sm:min-w-0">
-                    {dailySeries.map((d) => {
-                      const heightPct = d.totalUnits > 0 ? Math.max(12, Math.round((d.totalUnits / maxUnits) * 100)) : 6;
-                      return (
+                <div className="flex h-28 items-end gap-[2px] rounded-2xl border border-[#E5EAF3] bg-[#F3F5FB]/60 px-2 pt-4 pb-2 sm:gap-1 sm:px-3">
+                  {dailySeries.map((d) => {
+                    const heightPct = d.totalUnits > 0 ? Math.max(12, Math.round((d.totalUnits / maxUnits) * 100)) : 6;
+                    const showOnMobile = d.day % 2 === 1;
+                    return (
+                      <div
+                        key={d.dateStr}
+                        title={`${d.dateStr}: ${d.totalUnits.toFixed(1)} meals`}
+                        className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+                      >
                         <div
-                          key={d.dateStr}
-                          title={`${d.dateStr}: ${d.totalUnits.toFixed(1)} meals`}
-                          className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+                          style={{ height: `${heightPct}%` }}
+                          className={`w-full rounded-t-md transition-all ${
+                            d.totalUnits > 0
+                              ? 'bg-[#762BFF] group-hover:bg-[#5B21B6]'
+                              : 'bg-[#EDE2FF]/70'
+                          }`}
+                        />
+                        <span
+                          className={`text-[9px] font-semibold tabular-nums text-[#71819F] ${
+                            showOnMobile ? 'inline' : 'hidden sm:inline'
+                          }`}
                         >
-                          <div
-                            style={{ height: `${heightPct}%` }}
-                            className={`w-full rounded-t-md transition-all ${
-                              d.totalUnits > 0
-                                ? 'bg-[#762BFF] group-hover:bg-[#5B21B6]'
-                                : 'bg-[#EDE2FF]/70'
-                            }`}
-                          />
-                          <span className="text-[9px] font-semibold tabular-nums text-[#71819F]">{d.day}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                          {d.day}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </Card>
             );
