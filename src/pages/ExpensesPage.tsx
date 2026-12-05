@@ -797,9 +797,9 @@ function ExpenseDetailsModal({
           )}
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3">
-          <span className="text-sm font-semibold text-teal-900">Total Amount</span>
-          <span className="font-mono-num text-lg font-bold text-teal-900">
+        <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 dark:border-teal-500/30 dark:bg-teal-950/40">
+          <span className="text-sm font-semibold text-teal-900 dark:text-teal-200">Total Amount</span>
+          <span className="font-mono-num text-lg font-bold text-teal-900 dark:text-teal-300">
             {formatBdt(expense.amount_paisa)}
           </span>
         </div>
