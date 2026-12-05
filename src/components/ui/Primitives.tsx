@@ -177,7 +177,7 @@ export function StatCard({
         )}
       />
       <div className="relative flex items-start justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-600">{label}</span>
+        <span className="text-[13px] font-bold tracking-tight text-slate-800 dark:text-slate-100">{label}</span>
         {icon && (
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/75 text-slate-700 shadow-2xs">
             {icon}

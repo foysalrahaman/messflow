@@ -557,13 +557,6 @@ export function DashboardPage({
                   );
                 })()}
                 <StatCard
-                  tone="lavender"
-                  label="Monthly Deposits"
-                  value={formatBdt(report.fundSummary.totalDepositsPaisa)}
-                  hint={`${data?.deposits.filter((d) => !d.is_reversed).length ?? 0} posted deposits`}
-                  icon={<Wallet className="h-4 w-4 text-violet-600" />}
-                />
-                <StatCard
                   tone="mint"
                   label="Current Fund Balance"
                   value={formatBdt(report.fundSummary.currentFundBalancePaisa)}
@@ -571,6 +564,13 @@ export function DashboardPage({
                   deltaTone={report.isBalanced ? 'emerald' : 'amber'}
                   hint={`Opening ${formatBdt(report.fundSummary.openingBalancePaisa)} · Reimb paid ${formatBdt(report.fundSummary.reimbursementsPaidPaisa)}`}
                   icon={<Landmark className="h-4 w-4 text-emerald-600" />}
+                />
+                <StatCard
+                  tone="lavender"
+                  label="Monthly Deposits"
+                  value={formatBdt(report.fundSummary.totalDepositsPaisa)}
+                  hint={`${data?.deposits.filter((d) => !d.is_reversed).length ?? 0} posted deposits`}
+                  icon={<Wallet className="h-4 w-4 text-violet-600" />}
                 />
                 <StatCard
                   tone="peach"
