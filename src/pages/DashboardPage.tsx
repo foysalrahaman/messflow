@@ -29,7 +29,7 @@ import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { computeMonthAccounting, type MemberFinancialSummary } from '@/lib/accounting';
 import { formatMonthLabel, getMonthDates, shiftMonthId } from '@/lib/calendar';
 import { formatBdt, formatMealUnits, parseBdtToPaisa } from '@/lib/money';
-import type { Member, PaymentMethod } from '@/types/domain';
+import type { ExpenseCategory, Member, PaymentMethod, PaymentSource } from '@/types/domain';
 
 const AVATAR_TONES = [
   'bg-violet-100 text-violet-700',
@@ -70,6 +70,15 @@ export function DashboardPage({
   const [depRef, setDepRef] = useState('');
   const [depNote, setDepNote] = useState('');
   const [depError, setDepError] = useState<string | null>(null);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expTitle, setExpTitle] = useState('');
+  const [expNotes, setExpNotes] = useState('');
+  const [expAmount, setExpAmount] = useState('');
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expCategory, setExpCategory] = useState<ExpenseCategory>('food_market');
+  const [expSource, setExpSource] = useState<PaymentSource>('central_fund');
+  const [expPaidBy, setExpPaidBy] = useState('');
+  const [expError, setExpError] = useState<string | null>(null);
   const [monthWelcomeOpen, setMonthWelcomeOpen] = useState(false);
   const [welcomeTargetInput, setWelcomeTargetInput] = useState('');
   const [analyticsMemberId, setAnalyticsMemberId] = useState<string>('');
@@ -105,6 +114,43 @@ export function DashboardPage({
       await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
     },
     onError: (err) => setDepError(err instanceof Error ? err.message : 'Failed to record deposit'),
+  });
+
+  const expenseMutation = useMutation({
+    mutationFn: async () => {
+      if (!currentMember) throw new Error('Not signed in');
+      if (expTitle.trim().length < 2) throw new Error('Title is required');
+      const paisa = parseBdtToPaisa(expAmount);
+      if (paisa <= 0) throw new Error('Enter a positive amount');
+      if (expSource === 'personal_member' && !(expPaidBy || currentMember.id)) {
+        throw new Error('Select who paid');
+      }
+      return repository.recordExpense(
+        {
+          idempotency_key: crypto.randomUUID(),
+          expense_date: expDate,
+          category: expCategory,
+          description: expTitle.trim(),
+          notes: expNotes.trim() || null,
+          amount_paisa: paisa,
+          payment_source: expSource,
+          paid_by_member_id: expSource === 'personal_member' ? (expPaidBy || currentMember.id) : null,
+          allocation_rule: expCategory === 'food_market' ? 'meal_rate' : householdRule,
+          receipt_path: null,
+        },
+        currentMember.id,
+      );
+    },
+    onSuccess: async () => {
+      setExpError(null);
+      setExpTitle('');
+      setExpNotes('');
+      setExpAmount('');
+      setExpenseModalOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+    },
+    onError: (err) => setExpError(err instanceof Error ? err.message : 'Failed to record expense'),
   });
 
   const monthQuery = useQuery({
@@ -412,16 +458,23 @@ export function DashboardPage({
               className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-2 text-[11px] font-semibold whitespace-nowrap text-emerald-800 shadow-2xs transition-colors hover:bg-emerald-100 sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
               <Wallet className="h-3.5 w-3.5 shrink-0" />
-              <span>+ Deposit</span>
+              <span>Deposit</span>
             </button>
           )}
-          <Link
-            to="/expenses"
+          <button
+            type="button"
+            onClick={() => {
+              const today = new Date().toISOString().slice(0, 10);
+              setExpDate(today.startsWith(activeMonthId) ? today : `${activeMonthId}-01`);
+              setExpPaidBy(currentMember?.id ?? members[0]?.id ?? '');
+              setExpError(null);
+              setExpenseModalOpen(true);
+            }}
             className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-[11px] font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 sm:gap-1.5 sm:px-3.5 sm:text-xs"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" />
-            <span>+ Expense</span>
-          </Link>
+            <span>Expense</span>
+          </button>
           <Link
             to="/meals"
             className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl bg-violet-600 px-2 py-2 text-[11px] font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-violet-700 sm:gap-1.5 sm:px-3.5 sm:text-xs"
@@ -1137,6 +1190,117 @@ export function DashboardPage({
             </Button>
             <Button type="submit" loading={depositMutation.isPending}>
               Post Deposit
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Quick Expense Modal */}
+      <Modal
+        open={expenseModalOpen}
+        onClose={() => setExpenseModalOpen(false)}
+        title="New Expense"
+        description={`Record a mess expense directly from the dashboard (${activeMonthId}).`}
+      >
+        <form
+          className="space-y-3.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            expenseMutation.mutate();
+          }}
+        >
+          <FieldLabel htmlFor="dash-exp-title" label="Title" required>
+            <input
+              id="dash-exp-title"
+              value={expTitle}
+              onChange={(e) => setExpTitle(e.target.value)}
+              placeholder="e.g., Boro Bazar / Gas"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+          <FieldLabel htmlFor="dash-exp-notes" label="Description (Optional)">
+            <textarea
+              id="dash-exp-notes"
+              rows={2}
+              value={expNotes}
+              onChange={(e) => setExpNotes(e.target.value)}
+              placeholder="e.g., Rice 5kg - 325, Chicken - 320"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </FieldLabel>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <FieldLabel htmlFor="dash-exp-amt" label="Amount (BDT)" required>
+              <input
+                id="dash-exp-amt"
+                value={expAmount}
+                onChange={(e) => setExpAmount(e.target.value)}
+                placeholder="500.00"
+                className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+            <FieldLabel htmlFor="dash-exp-date" label="Date" required>
+              <input
+                id="dash-exp-date"
+                type="date"
+                value={expDate}
+                onChange={(e) => setExpDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </FieldLabel>
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <FieldLabel htmlFor="dash-exp-cat" label="Category" required>
+              <select
+                id="dash-exp-cat"
+                value={expCategory}
+                onChange={(e) => setExpCategory(e.target.value as ExpenseCategory)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="food_market">Food / Market</option>
+                <option value="household_utilities">Household &amp; Utilities</option>
+                <option value="gas_fuel">Gas / Fuel</option>
+                <option value="other">Other</option>
+              </select>
+            </FieldLabel>
+            <FieldLabel htmlFor="dash-exp-src" label="Payment Source" required>
+              <select
+                id="dash-exp-src"
+                value={expSource}
+                onChange={(e) => setExpSource(e.target.value as PaymentSource)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="central_fund">Mess Fund</option>
+                <option value="personal_member">Paid Personally</option>
+              </select>
+            </FieldLabel>
+          </div>
+          {expSource === 'personal_member' && (
+            <FieldLabel htmlFor="dash-exp-payer" label="Paid By Member" required>
+              <select
+                id="dash-exp-payer"
+                value={expPaidBy}
+                onChange={(e) => setExpPaidBy(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {members.filter((m) => m.is_active).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.display_name}
+                  </option>
+                ))}
+              </select>
+            </FieldLabel>
+          )}
+          {expError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {expError}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+            <Button type="button" variant="secondary" onClick={() => setExpenseModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={expenseMutation.isPending}>
+              Save Expense
             </Button>
           </div>
         </form>
