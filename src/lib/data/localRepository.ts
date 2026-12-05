@@ -1064,6 +1064,29 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(updated);
   }
 
+  async deleteReversedDeposit(depositId: string, actorMemberId: string): Promise<void> {
+    const actor = this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.deposits.findIndex((d) => d.id === depositId);
+    if (idx === -1) throw new Error('Deposit not found.');
+    const existing = next.deposits[idx];
+    if (!existing.is_reversed) {
+      throw new Error('Only already-reversed deposits can be permanently removed.');
+    }
+    this.resolveOpenMonthForDate(next, existing.deposit_at.slice(0, 10));
+    next.deposits.splice(idx, 1);
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'deposits',
+      record_id: existing.id,
+      action: 'REVERSED_DEPOSIT_DELETED',
+      actor_member_id: actor.id,
+      reason: 'Admin removed reversed deposit entry',
+      created_at: nowIso(),
+    });
+    this.save(next);
+  }
+
   async recordOtherIncome(
     input: RecordOtherIncomeInput,
     actorMemberId: string,

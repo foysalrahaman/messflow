@@ -233,6 +233,7 @@ export interface MessRepository {
   correctDeposit(input: CorrectDepositInput, actorMemberId: string): Promise<Deposit>;
   reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit>;
   restoreDeposit(depositId: string, actorMemberId: string): Promise<Deposit>;
+  deleteReversedDeposit(depositId: string, actorMemberId: string): Promise<void>;
   recordOtherIncome(input: RecordOtherIncomeInput, actorMemberId: string): Promise<FundOtherIncome>;
   reverseOtherIncome(incomeId: string, reason: string, actorMemberId: string): Promise<FundOtherIncome>;
   recordExpense(input: RecordExpenseInput, actorMemberId: string): Promise<Expense>;

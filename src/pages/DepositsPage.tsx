@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Pencil, Plus, RotateCcw, Search, Wallet } from 'lucide-react';
+import { Ban, Pencil, Plus, RotateCcw, Search, Trash2, Wallet } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
@@ -325,6 +325,19 @@ export function DepositsPage({
     onError: (err) => setActionError(normalizeAppError(err).message),
   });
 
+  const deleteReversedMutation = useMutation({
+    mutationFn: async (depositId: string) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.deleteReversedDeposit(depositId, currentMember.id);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+    },
+    onError: (err) => setActionError(normalizeAppError(err).message),
+  });
+
   const memberNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of members) map.set(m.id, m.display_name);
@@ -514,7 +527,7 @@ export function DepositsPage({
                   !isClosed && (
                     <RoleGuard allowed={['admin', 'manager']}>
                       {d.is_reversed ? (
-                        <div className="flex justify-end">
+                        <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
                             disabled={restoreMutation.isPending}
@@ -526,6 +539,18 @@ export function DepositsPage({
                             <RotateCcw className="h-3.5 w-3.5" />
                             Restore
                           </button>
+                          {currentMember?.role === 'admin' && (
+                            <button
+                              type="button"
+                              disabled={deleteReversedMutation.isPending}
+                              aria-label={`Delete reversed deposit ${d.transaction_code}`}
+                              title="Permanently delete reversed deposit"
+                              onClick={() => deleteReversedMutation.mutate(d.id)}
+                              className="cursor-pointer rounded-md p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <div className="flex justify-end gap-1">
