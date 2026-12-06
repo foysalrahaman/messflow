@@ -47,8 +47,20 @@ export function AnnouncementsTab({
   const [deleteTarget, setDeleteTarget] = useState<MessAnnouncement | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
-  const isPrivileged =
-    currentMember?.role === 'admin' || currentMember?.role === 'manager';
+  const isInactive = currentMember ? !currentMember.is_active : false;
+  const inactiveReason = currentMember?.inactive_reason ?? 'meals_only';
+
+  const visibleAnnouncements = useMemo(() => {
+    if (!isInactive) return announcements;
+    if (inactiveReason === 'all_facilities' || inactiveReason === 'other') return [];
+    if (inactiveReason === 'meals_only') {
+      return announcements.filter((a) => a.category !== 'meals');
+    }
+    if (inactiveReason === 'accessories_only') {
+      return announcements.filter((a) => a.category !== 'billing' && a.category !== 'rules');
+    }
+    return announcements;
+  }, [announcements, isInactive, inactiveReason]);
 
   const memberMap = useMemo(() => {
     const map = new Map<string, Member>();
@@ -161,6 +173,9 @@ export function AnnouncementsTab({
     }
   };
 
+  const isPrivileged =
+    currentMember?.role === 'admin' || currentMember?.role === 'manager';
+
   const categoryTone = (cat: AnnouncementCategory) => {
     if (cat === 'urgent') return 'rose' as const;
     if (cat === 'billing') return 'amber' as const;
@@ -197,11 +212,20 @@ export function AnnouncementsTab({
         </div>
       )}
 
+      {isInactive && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+          {t(
+            `Some announcements are hidden because your account is marked inactive (${inactiveReason.replace('_', ' ')}).`,
+            `আপনার অ্যাকাউন্ট ইনঅ্যাক্টিভ থাকায় সংশ্লিষ্ট ক্যাটাগরির ঘোষণাগুলো সাময়িকভাবে বন্ধ রাখা হয়েছে।`,
+          )}
+        </div>
+      )}
+
       {loading ? (
         <p className="text-sm text-slate-500 py-6 text-center">
           {t('Loading announcements...', 'ঘোষণা লোড হচ্ছে...')}
         </p>
-      ) : announcements.length === 0 ? (
+      ) : visibleAnnouncements.length === 0 ? (
         <EmptyState
           icon={<Megaphone className="h-7 w-7 text-slate-400" />}
           title={t('No announcements yet', 'এখনো কোনো ঘোষণা নেই')}
@@ -212,7 +236,7 @@ export function AnnouncementsTab({
         />
       ) : (
         <div className="space-y-3">
-          {announcements.map((ann) => {
+          {visibleAnnouncements.map((ann) => {
             const author = memberMap.get(ann.created_by);
             return (
               <Card key={ann.id} className={ann.is_pinned ? 'border-violet-300 dark:border-violet-700' : ''}>

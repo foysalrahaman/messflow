@@ -324,6 +324,23 @@ export function MealsPage({
         <AlertBanner tone="error" title="Meal update failed" description={saveError} />
       )}
 
+      {currentMember &&
+        !currentMember.is_active &&
+        currentMember.role !== 'admin' &&
+        currentMember.role !== 'manager' &&
+        (!currentMember.inactive_reason ||
+          currentMember.inactive_reason === 'meals_only' ||
+          currentMember.inactive_reason === 'all_facilities') && (
+          <AlertBanner
+            tone="warning"
+            title={t('Meal Facility Paused (0 Active Meals)', 'মিল সুবিধা সাময়িকভাবে বন্ধ (০টি মিল)')}
+            description={t(
+              'Your account is currently marked inactive for meals. Meal entries and meal-related community updates are paused until an administrator reactivates your meal status.',
+              'আপনার অ্যাকাউন্টটি খাবারের জন্য ইনঅ্যাক্টিভ করা হয়েছে। অ্যাডমিন পুনরায় অ্যাক্টিভ না করা পর্যন্ত আপনার মিল হিসাব ০ দেখাবে এবং খাবার সংক্রান্ত কমিউনিটি আপডেট বন্ধ থাকবে।',
+            )}
+          />
+        )}
+
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <StatCard
           label={t('Regular Member Meals', 'মেম্বারদের নিয়মিত মিল')}

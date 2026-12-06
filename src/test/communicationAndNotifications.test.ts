@@ -67,6 +67,51 @@ describe('Communication Center & Automated Notifications', () => {
     await expect(
       repo.sendChatMessage({ body: 'Self DM', recipient_id: sabbir.id }, sabbir.id),
     ).rejects.toThrow();
+
+    // Inactive member with inactive_reason='meals_only' can still DM, but cannot post to Community Group
+    const deactivated = await repo.updateMember(
+      {
+        id: arafat.id,
+        display_name: arafat.display_name,
+        full_name: arafat.full_name,
+        email: arafat.email,
+        phone: arafat.phone,
+        role: arafat.role,
+        is_active: false,
+        inactive_reason: 'meals_only',
+      },
+      sabbir.id,
+    );
+    expect(deactivated.is_active).toBe(false);
+    expect(deactivated.inactive_reason).toBe('meals_only');
+
+    await expect(
+      repo.sendChatMessage({ body: 'Group post while inactive' }, arafat.id),
+    ).rejects.toThrow(/inactive/i);
+
+    const dmFromInactive = await repo.sendChatMessage(
+      { body: 'Hi Sabbir, sharing rent', recipient_id: sabbir.id },
+      arafat.id,
+    );
+    expect(dmFromInactive.recipient_id).toBe(sabbir.id);
+
+    // Reactivating clears inactive_reason and restores group chat
+    const reactivated = await repo.updateMember(
+      {
+        id: arafat.id,
+        display_name: arafat.display_name,
+        full_name: arafat.full_name,
+        email: arafat.email,
+        phone: arafat.phone,
+        role: arafat.role,
+        is_active: true,
+      },
+      sabbir.id,
+    );
+    expect(reactivated.is_active).toBe(true);
+    expect(reactivated.inactive_reason).toBeNull();
+    const restoredGroupMsg = await repo.sendChatMessage({ body: 'Back in meals!' }, arafat.id);
+    expect(restoredGroupMsg.recipient_id).toBeNull();
   });
 
   it('supports announcements (admin publish, pin, replies, read tracking) and polls (proposal -> approval -> voting)', async () => {

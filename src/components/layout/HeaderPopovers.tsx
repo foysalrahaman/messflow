@@ -135,9 +135,12 @@ export function MessengerHeaderButton({
       time: string | null;
       unreadCount: number;
       isGroup: boolean;
+      isInactiveMember?: boolean;
       member?: Member;
-    }> = [
-      {
+    }> = [];
+
+    if (currentMember.is_active) {
+      result.push({
         id: 'group',
         name: t('Mess Group & Community', 'মেস গ্রুপ ও কমিউনিটি'),
         subtitle: lastGroupMsg
@@ -146,10 +149,10 @@ export function MessengerHeaderButton({
         time: lastGroupMsg ? formatRelativeTime(lastGroupMsg.created_at) : null,
         unreadCount: groupUnread,
         isGroup: true,
-      },
-    ];
+      });
+    }
 
-    const others = members.filter((m) => m.is_active && m.id !== currentMember.id);
+    const others = members.filter((m) => m.id !== currentMember.id);
     for (const m of others) {
       const dmMsgs = allMsgs.filter(
         (msg) =>
@@ -172,6 +175,7 @@ export function MessengerHeaderButton({
         time: lastDm ? formatRelativeTime(lastDm.created_at) : null,
         unreadCount: dmUnread,
         isGroup: false,
+        isInactiveMember: !m.is_active,
         member: m,
       });
     }
@@ -288,6 +292,11 @@ export function MessengerHeaderButton({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {th.name}
+                        {th.isInactiveMember && (
+                          <span className="ml-1.5 rounded-full bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-medium text-amber-700 dark:text-amber-300">
+                            {t('Inactive', 'নিষ্ক্রিয়')}
+                          </span>
+                        )}
                       </span>
                       {th.time && (
                         <span className="text-[10px] text-slate-400 shrink-0">{th.time}</span>
@@ -371,8 +380,12 @@ export function NotificationsHeaderBell({
 
       const items: UnifiedNotificationItem[] = [];
 
-      // 1. Recent chat messages from other members
-      for (const msg of chats.filter((m) => !m.is_deleted && m.sender_id !== currentMember.id)) {
+      // 1. Recent chat messages (only show Group messages to active members; always show 1-on-1 DMs)
+      for (const msg of chats.filter((m) => {
+        if (m.is_deleted || m.sender_id === currentMember.id) return false;
+        if (!m.recipient_id) return currentMember.is_active;
+        return m.recipient_id === currentMember.id;
+      })) {
         const sender = memberMap.get(msg.sender_id);
         const isUnread = !(msg.read_by_member_ids ?? []).includes(currentMember.id);
         items.push({

@@ -27,7 +27,14 @@ import { Badge, Button, Card, EmptyState, FieldLabel, MemberAvatar, Modal, Tabs 
 import { GuestsPage } from '@/pages/GuestsPage';
 import { getCurrentMonthId } from '@/lib/calendar';
 import { formatBdt, parseBdtToPaisa } from '@/lib/money';
-import type { DeleteMemberResult, Member, MemberRole } from '@/types/domain';
+import type { DeleteMemberResult, InactiveReason, Member, MemberRole } from '@/types/domain';
+
+const INACTIVE_REASON_LABELS: Record<InactiveReason, string> = {
+  meals_only: 'Meals Off (Shares Rent/Bills)',
+  accessories_only: 'Accessories / Bills Off',
+  all_facilities: 'All Facilities Paused',
+  other: 'Other / Temporary Pause',
+};
 
 const memberSchema = z.object({
   display_name: z.string().trim().min(2, 'Display name must be at least 2 characters'),
@@ -36,6 +43,7 @@ const memberSchema = z.object({
   phone: z.string().trim(),
   role: z.enum(['admin', 'manager', 'member', 'viewer']),
   is_active: z.boolean(),
+  inactive_reason: z.enum(['meals_only', 'accessories_only', 'all_facilities', 'other']).nullable().optional(),
   initial_opening_balance_bdt: z
     .string()
     .trim()
@@ -69,6 +77,7 @@ function MemberFormModal({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<MemberFormValues>({
     resolver: zodResolver(memberSchema),
@@ -80,6 +89,7 @@ function MemberFormModal({
           phone: editingMember.phone ?? '',
           role: editingMember.role,
           is_active: editingMember.is_active,
+          inactive_reason: editingMember.inactive_reason ?? 'meals_only',
           initial_opening_balance_bdt: (editingMember.initial_opening_balance_paisa / 100).toFixed(2),
           notes: editingMember.notes ?? '',
         }
@@ -90,10 +100,12 @@ function MemberFormModal({
           phone: '',
           role: 'member',
           is_active: true,
+          inactive_reason: 'meals_only',
           initial_opening_balance_bdt: '0.00',
           notes: '',
         },
   });
+  const watchedIsActive = watch('is_active');
 
   const onSubmit = async (values: MemberFormValues) => {
     if (!currentMember) return;
@@ -109,6 +121,7 @@ function MemberFormModal({
             phone: values.phone || null,
             role: values.role as MemberRole,
             is_active: values.is_active,
+            inactive_reason: values.is_active ? null : (values.inactive_reason ?? 'meals_only'),
             notes: values.notes || null,
           },
           currentMember.id,
@@ -226,6 +239,25 @@ function MemberFormModal({
             </FieldLabel>
           )}
         </div>
+
+        {editingMember && !watchedIsActive && (
+          <FieldLabel
+            htmlFor="member-inactive-reason"
+            label="Inactive Reason / Suspended Facility"
+            hint="Determines which facilities and community sections are paused while keeping 1-on-1 DMs active."
+          >
+            <select
+              id="member-inactive-reason"
+              {...register('inactive_reason')}
+              className="w-full rounded-lg border border-amber-300 bg-amber-50/40 px-3 py-2 text-sm text-slate-800 focus:border-amber-500 focus:outline-none"
+            >
+              <option value="meals_only">Meals Off (Still shares rent, bills &amp; 1-on-1 chat)</option>
+              <option value="accessories_only">Shared Accessories / Bills Off</option>
+              <option value="all_facilities">All Facilities Paused (Community, Meals &amp; Bills off)</option>
+              <option value="other">Other / Temporary Pause</option>
+            </select>
+          </FieldLabel>
+        )}
 
         <FieldLabel htmlFor="member-notes" label="Notes" error={errors.notes?.message}>
           <textarea
@@ -644,7 +676,9 @@ export function MembersPage({
                             {member.role}
                           </Badge>
                           <Badge tone={member.is_active ? 'emerald' : 'amber'}>
-                            {member.is_active ? 'Active' : 'Inactive'}
+                            {member.is_active
+                              ? 'Active'
+                              : `Inactive${member.inactive_reason ? ` · ${INACTIVE_REASON_LABELS[member.inactive_reason]}` : ''}`}
                           </Badge>
                         </div>
                       </div>
@@ -784,7 +818,9 @@ export function MembersPage({
                         </td>
                         <td className="px-3 py-3">
                           <Badge tone={member.is_active ? 'emerald' : 'amber'}>
-                            {member.is_active ? 'Active' : 'Inactive'}
+                            {member.is_active
+                              ? 'Active'
+                              : `Inactive${member.inactive_reason ? ` · ${INACTIVE_REASON_LABELS[member.inactive_reason]}` : ''}`}
                           </Badge>
                         </td>
                         <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600">

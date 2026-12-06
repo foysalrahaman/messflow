@@ -12,6 +12,7 @@ import type {
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
+  InactiveReason,
   InAppNotification,
   MealEntry,
   MealSlot,
@@ -54,6 +55,7 @@ export interface UpdateMemberInput {
   phone?: string | null;
   role: MemberRole;
   is_active: boolean;
+  inactive_reason?: InactiveReason | null;
   left_on?: string | null;
   notes?: string | null;
 }

@@ -34,7 +34,9 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
   const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const initialThread = searchParams.get('thread') || 'group';
+  const initialThread =
+    searchParams.get('thread') ||
+    (currentMember?.is_active ? 'group' : (members.find((m) => m.id !== currentMember?.id)?.id ?? 'group'));
   const [activeThread, setActiveThread] = useState<string>(initialThread);
   const [mobileShowList, setMobileShowList] = useState(false);
   const [threadSearch, setThreadSearch] = useState('');
@@ -77,7 +79,11 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const activeMembers = useMemo(() => members.filter((m) => m.is_active), [members]);
+  const otherMembers = useMemo(
+    () => members.filter((m) => m.id !== currentMember?.id),
+    [members, currentMember?.id],
+  );
+  const canUseCommunityGroup = Boolean(currentMember?.is_active);
 
   const memberMap = useMemo(() => {
     const map = new Map<string, Member>();
@@ -301,9 +307,12 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
       preview: string;
       unread: number;
       isGroup: boolean;
+      isInactiveMember?: boolean;
       member?: Member;
-    }> = [
-      {
+    }> = [];
+
+    if (canUseCommunityGroup) {
+      list.push({
         id: 'group',
         name: t('Mess Group', 'মেস গ্রুপ'),
         preview: lastGroup
@@ -311,11 +320,10 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
           : t('Everyone · Group Chat', 'সবার গ্রুপ চ্যাট'),
         unread: groupUnread,
         isGroup: true,
-      },
-    ];
+      });
+    }
 
-    for (const m of activeMembers) {
-      if (m.id === currentMember.id) continue;
+    for (const m of otherMembers) {
       const dms = nonDeleted.filter(
         (msg) =>
           (msg.sender_id === currentMember.id && msg.recipient_id === m.id) ||
@@ -335,6 +343,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
           : t('Private chat', 'ব্যক্তিগত চ্যাট'),
         unread: dmUnread,
         isGroup: false,
+        isInactiveMember: !m.is_active,
         member: m,
       });
     }
@@ -342,7 +351,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     const q = threadSearch.trim().toLowerCase();
     if (!q) return list;
     return list.filter((item) => item.name.toLowerCase().includes(q));
-  }, [messages, currentMember, activeMembers, memberMap, threadSearch, t]);
+  }, [messages, currentMember, otherMembers, canUseCommunityGroup, memberMap, threadSearch, t]);
 
   const activePartner = activeThread === 'group' ? null : memberMap.get(activeThread) ?? null;
 
@@ -380,7 +389,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
               {t('Chats', 'চ্যাট')}
             </h2>
             <span className="text-[11px] text-slate-400">
-              {activeMembers.length} {t('members', 'সদস্য')}
+              {members.length} {t('members', 'সদস্য')}
             </span>
           </div>
           <div className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5">
@@ -431,6 +440,11 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                     {th.isGroup && (
                       <span className="rounded-full bg-[#762BFF]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#762BFF] dark:text-violet-300">
                         {t('Group', 'গ্রুপ')}
+                      </span>
+                    )}
+                    {th.isInactiveMember && (
+                      <span className="rounded-full bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-medium text-amber-700 dark:text-amber-300">
+                        {t('Inactive', 'নিষ্ক্রিয়')}
                       </span>
                     )}
                   </div>
@@ -497,7 +511,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                   </>
                 ) : (
                   <>
-                    {activeMembers.length} {t('active members', 'সক্রিয় সদস্য')} ·{' '}
+                    {members.filter((m) => m.is_active).length} {t('active members', 'সক্রিয় সদস্য')} ·{' '}
                     {t(`${editWindowMinutes}m edit`, `${editWindowMinutes} মি. এডিট`)}
                   </>
                 )}
@@ -558,7 +572,22 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
 
       {/* Messenger Stream */}
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 bg-gradient-to-b from-slate-50/70 to-white dark:from-[#0C101A] dark:to-[#111520]">
-        {loading ? (
+        {activeThread === 'group' && !canUseCommunityGroup ? (
+          <div className="flex flex-col items-center justify-center h-full text-center px-6">
+            <div className="h-12 w-12 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3">
+              <Lock className="h-6 w-6" />
+            </div>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {t('Community Group Chat is Paused', 'কমিউনিটি গ্রুপ চ্যাট সাময়িকভাবে বন্ধ')}
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+              {t(
+                'Your account is currently marked inactive, so community group messages are hidden. You can still chat 1-on-1 with any messmate from the left list.',
+                'আপনার অ্যাকাউন্টটি ইনঅ্যাক্টিভ অবস্থায় থাকায় কমিউনিটি গ্রুপ মেসেজ বন্ধ আছে। তবে বাম পাশের তালিকা থেকে সবার সাথে ১-অন-১ কথা বলতে পারবেন।',
+              )}
+            </p>
+          </div>
+        ) : loading ? (
           <p className="text-sm text-slate-500 text-center py-8">
             {t('Loading messages...', 'মেসেজ লোড হচ্ছে...')}
           </p>

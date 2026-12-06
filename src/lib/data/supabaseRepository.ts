@@ -141,6 +141,7 @@ export class SupabaseMessRepository implements MessRepository {
       p_is_active: input.is_active,
       p_left_on: input.left_on ?? null,
       p_notes: input.notes ?? null,
+      p_inactive_reason: input.is_active ? null : (input.inactive_reason ?? null),
     });
     if (error) throw new Error(error.message);
     return data as Member;

@@ -1,4 +1,5 @@
 export type MemberRole = 'admin' | 'manager' | 'member' | 'viewer';
+export type InactiveReason = 'meals_only' | 'accessories_only' | 'all_facilities' | 'other';
 export type MealSlot = 'breakfast' | 'lunch' | 'dinner';
 export type PaymentMethod = 'cash' | 'bkash' | 'nagad' | 'bank' | 'other';
 export type ExpenseCategory =
@@ -39,6 +40,7 @@ export interface Member {
   role: MemberRole;
   auth_user_id: string | null;
   is_active: boolean;
+  inactive_reason?: InactiveReason | null;
   joined_on: string;
   left_on: string | null;
   initial_opening_balance_paisa: number;

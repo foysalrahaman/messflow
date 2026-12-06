@@ -498,6 +498,7 @@ export class LocalMessRepository implements MessRepository {
       phone: input.phone?.trim() || null,
       role: input.role,
       is_active: input.is_active,
+      inactive_reason: input.is_active ? null : (input.inactive_reason ?? existing.inactive_reason ?? 'meals_only'),
       left_on: input.is_active ? null : input.left_on ?? existing.left_on ?? todayIso(),
       notes: input.notes?.trim() || null,
       updated_at: ts,
@@ -2472,7 +2473,9 @@ export class LocalMessRepository implements MessRepository {
     actorMemberId: string,
   ): Promise<ChatMessage> {
     const actor = this.getActor(actorMemberId);
-    if (!actor.is_active) throw new Error('Only active members can send messages.');
+    if (!input.recipient_id && !actor.is_active) {
+      throw new Error('Inactive members cannot post in the Community Group Chat. Use 1-on-1 Direct Messages.');
+    }
     if (!input.body.trim()) throw new Error('Message cannot be empty.');
     if (input.recipient_id && input.recipient_id === actor.id) {
       throw new Error('Cannot send a direct message to yourself.');

@@ -57,7 +57,6 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', bnLabel: 'ড্যাশবোর্ড', icon: LayoutDashboard, iconBg: 'from-[#762BFF] to-indigo-600', section: 'core' },
   { to: '/my-account', label: 'My Account', bnLabel: 'আমার হিসাব', icon: UserCheck, iconBg: 'from-sky-500 to-blue-600', section: 'core' },
   { to: '/meals', label: 'Daily Meals', bnLabel: 'দৈনিক মিল', icon: CalendarDays, iconBg: 'from-amber-500 to-orange-500', section: 'core' },
-  { to: '/communication', label: 'Messages', bnLabel: 'যোগাযোগ', icon: MessageSquare, iconBg: 'from-violet-600 to-fuchsia-600', section: 'core' },
   { to: '/expenses', label: 'Expenses', bnLabel: 'খরচ', icon: Receipt, iconBg: 'from-rose-500 to-pink-600', section: 'finance' },
   { to: '/deposits', label: 'Deposits', bnLabel: 'জমা', icon: Wallet, iconBg: 'from-emerald-500 to-teal-600', section: 'finance' },
   { to: '/fund', label: 'Central Fund', bnLabel: 'সেন্ট্রাল ফান্ড', icon: Landmark, iconBg: 'from-indigo-500 to-blue-600', section: 'finance' },
@@ -66,6 +65,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/history', label: 'Monthly History', bnLabel: 'মাসিক ইতিহাস', icon: History, iconBg: 'from-blue-500 to-indigo-600', section: 'closing' },
   { to: '/reports', label: 'Reports', bnLabel: 'রিপোর্ট', icon: BarChart3, iconBg: 'from-teal-500 to-emerald-600', section: 'closing' },
   { to: '/settings', label: 'Settings', bnLabel: 'সেটিংস', icon: Settings, iconBg: 'from-slate-600 to-slate-800', section: 'closing' },
+  { to: '/communication', label: 'Community', bnLabel: 'কমিউনিটি', icon: MessageSquare, iconBg: 'from-violet-600 to-fuchsia-600', section: 'closing' },
 ];
 
 function getBillEmoji(title: string): string {
@@ -406,32 +406,36 @@ export function AppShell({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                title={sidebarCollapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
-                    sidebarCollapsed && 'justify-center px-0',
-                    isActive
-                      ? 'bg-violet-100/80 font-semibold text-violet-800'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white',
-                  )
-                }
-              >
-                <span
-                  className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs',
-                    item.iconBg,
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
-                {!sidebarCollapsed && (
-                  <span className="truncate">{lang === 'bn' ? item.bnLabel : item.label}</span>
+              <React.Fragment key={item.to}>
+                {item.to === '/communication' && (
+                  <div className="my-2 border-t border-slate-200/70 dark:border-slate-800" />
                 )}
-              </NavLink>
+                <NavLink
+                  to={item.to}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
+                      sidebarCollapsed && 'justify-center px-0',
+                      isActive
+                        ? 'bg-violet-100/80 font-semibold text-violet-800'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white',
+                    )
+                  }
+                >
+                  <span
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs',
+                      item.iconBg,
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  {!sidebarCollapsed && (
+                    <span className="truncate">{lang === 'bn' ? item.bnLabel : item.label}</span>
+                  )}
+                </NavLink>
+              </React.Fragment>
             );
           })}
         </nav>

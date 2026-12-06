@@ -139,13 +139,22 @@ export function PollsTab({ members }: { members: Member[] }) {
     }
   };
 
-  const visiblePolls = polls.filter(
-    (p) =>
-      p.status === 'active' ||
-      p.status === 'closed' ||
-      isPrivileged ||
-      p.created_by === currentMember?.id,
-  );
+  const isInactive = currentMember ? !currentMember.is_active : false;
+  const hidePollsForInactive =
+    isInactive &&
+    (currentMember?.inactive_reason === 'all_facilities' ||
+      currentMember?.inactive_reason === 'other' ||
+      currentMember?.inactive_reason === 'meals_only');
+
+  const visiblePolls = hidePollsForInactive
+    ? []
+    : polls.filter(
+        (p) =>
+          p.status === 'active' ||
+          p.status === 'closed' ||
+          isPrivileged ||
+          p.created_by === currentMember?.id,
+      );
 
   return (
     <div className="space-y-4">
