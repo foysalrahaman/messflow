@@ -224,8 +224,25 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     }
   };
 
+  const isMobileTouch = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent || '',
+    );
+    return coarse || mobileUa;
+  }, []);
+
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    if (isMobileTouch) {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        void handleSend();
+      }
+      return;
+    }
+    if (!e.shiftKey) {
       e.preventDefault();
       void handleSend();
     }
@@ -991,10 +1008,14 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
           value={composerText}
           onChange={handleComposerChange}
           onKeyDown={handleComposerKeyDown}
-          placeholder={t(
-            'Write a message... (Enter = new line, Ctrl+Enter = send)',
-            'মেসেজ লিখুন... (Enter = নতুন লাইন, Ctrl+Enter = পাঠান)',
-          )}
+          placeholder={
+            isMobileTouch
+              ? t('Write a message...', 'মেসেজ লিখুন...')
+              : t(
+                  'Write a message... (Enter = send, Shift+Enter = new line)',
+                  'মেসেজ লিখুন... (Enter = পাঠান, Shift+Enter = নতুন লাইন)',
+                )
+          }
           className="flex-1 resize-none rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/90 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 max-h-28 leading-5"
         />
 

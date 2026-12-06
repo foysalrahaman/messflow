@@ -16,7 +16,7 @@ describe('CommunicationPage UI & Mobile Navigation', () => {
     expect(mobileNav).toHaveTextContent('Menu');
   });
 
-  it('keeps Enter as newline and sends on Ctrl+Enter or Send button in GroupMessenger', async () => {
+  it('sends on Enter and keeps Shift+Enter as newline on desktop in GroupMessenger', async () => {
     const repo = new LocalMessRepository(createInitialLocalDb(), false);
     render(<MessflowApp injectedRepository={repo} initialEntries={['/communication']} />);
 
@@ -24,14 +24,14 @@ describe('CommunicationPage UI & Mobile Navigation', () => {
       /Write a message/i,
     )) as HTMLTextAreaElement;
 
-    // Type message and press Enter -> should NOT send
+    // Type message and press Shift+Enter -> should NOT send
     fireEvent.change(textarea, { target: { value: 'Line 1' } });
-    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter', shiftKey: true });
     expect(textarea.value).toBe('Line 1');
     expect(await repo.listChatMessages()).toHaveLength(0);
 
-    // Press Ctrl+Enter -> SHOULD send
-    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter', ctrlKey: true });
+    // Press Enter on desktop -> SHOULD send
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
     await waitFor(async () => {
       expect(await repo.listChatMessages()).toHaveLength(1);
     });
