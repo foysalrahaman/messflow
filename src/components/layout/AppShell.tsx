@@ -698,8 +698,6 @@ export function AppShell({
 
             <ProfileHeaderMenu
               members={members}
-              theme={theme}
-              onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
               onOpenProfileModal={openProfileModal}
             />
           </div>
