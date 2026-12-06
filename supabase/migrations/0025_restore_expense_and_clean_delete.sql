@@ -2,6 +2,21 @@
 -- Migration 0025: Restore reversed expenses & clean ledger rows on permanent delete
 -- ============================================================================
 
+-- Allow controlled ledger row purge ONLY inside SECURITY DEFINER purge/delete RPCs
+CREATE OR REPLACE FUNCTION public.prevent_ledger_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE'
+     AND TG_TABLE_NAME IN ('fund_ledger_entries', 'member_ledger_entries')
+     AND current_setting('messflow.allow_ledger_purge', true) = 'on' THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'Table % is immutable. Record a reversal or adjustment entry instead.', TG_TABLE_NAME;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.rpc_restore_expense(
   p_expense_id UUID
 )
@@ -69,7 +84,6 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.rpc_restore_expense(UUID) TO authenticated;
 
--- Update permanent delete RPCs to also remove associated ledger rows
 CREATE OR REPLACE FUNCTION public.rpc_delete_reversed_expense(
   p_expense_id UUID
 )
@@ -112,6 +126,7 @@ BEGIN
     'expenses', v_expense.id::TEXT, 'REVERSED_EXPENSE_DELETED', auth.uid(), v_actor.id, to_jsonb(v_expense), 'Admin removed reversed expense entry'
   );
 
+  PERFORM set_config('messflow.allow_ledger_purge', 'on', true);
   UPDATE public.expenses SET supersedes_expense_id = NULL WHERE supersedes_expense_id = p_expense_id;
   DELETE FROM public.fund_ledger_entries WHERE source_table = 'expenses' AND source_id = p_expense_id;
   DELETE FROM public.member_ledger_entries WHERE source_table = 'expenses' AND source_id = p_expense_id;
@@ -161,6 +176,7 @@ BEGIN
     'deposits', v_deposit.id::TEXT, 'REVERSED_DEPOSIT_DELETED', auth.uid(), v_actor.id, to_jsonb(v_deposit), 'Admin removed reversed deposit entry'
   );
 
+  PERFORM set_config('messflow.allow_ledger_purge', 'on', true);
   UPDATE public.deposits SET supersedes_deposit_id = NULL WHERE supersedes_deposit_id = p_deposit_id;
   DELETE FROM public.fund_ledger_entries WHERE source_table = 'deposits' AND source_id = p_deposit_id;
   DELETE FROM public.member_ledger_entries WHERE source_table = 'deposits' AND source_id = p_deposit_id;
@@ -169,18 +185,24 @@ END;
 $$;
 
 -- One-time cleanup of orphan ledger rows from previously deleted expenses/deposits
-DELETE FROM public.fund_ledger_entries
-WHERE source_table = 'expenses'
-  AND source_id NOT IN (SELECT id FROM public.expenses);
+DO $$
+BEGIN
+  PERFORM set_config('messflow.allow_ledger_purge', 'on', true);
 
-DELETE FROM public.member_ledger_entries
-WHERE source_table = 'expenses'
-  AND source_id NOT IN (SELECT id FROM public.expenses);
+  DELETE FROM public.fund_ledger_entries
+  WHERE source_table = 'expenses'
+    AND source_id NOT IN (SELECT id FROM public.expenses);
 
-DELETE FROM public.fund_ledger_entries
-WHERE source_table = 'deposits'
-  AND source_id NOT IN (SELECT id FROM public.deposits);
+  DELETE FROM public.member_ledger_entries
+  WHERE source_table = 'expenses'
+    AND source_id NOT IN (SELECT id FROM public.expenses);
 
-DELETE FROM public.member_ledger_entries
-WHERE source_table = 'deposits'
-  AND source_id NOT IN (SELECT id FROM public.deposits);
+  DELETE FROM public.fund_ledger_entries
+  WHERE source_table = 'deposits'
+    AND source_id NOT IN (SELECT id FROM public.deposits);
+
+  DELETE FROM public.member_ledger_entries
+  WHERE source_table = 'deposits'
+    AND source_id NOT IN (SELECT id FROM public.deposits);
+END;
+$$;

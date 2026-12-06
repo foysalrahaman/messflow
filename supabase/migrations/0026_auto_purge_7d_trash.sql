@@ -22,6 +22,7 @@ BEGIN
     AND m.status = 'open';
 
   IF array_length(v_exp_ids, 1) IS NOT NULL THEN
+    PERFORM set_config('messflow.allow_ledger_purge', 'on', true);
     UPDATE public.expenses
     SET supersedes_expense_id = NULL
     WHERE supersedes_expense_id = ANY(v_exp_ids);
@@ -45,6 +46,7 @@ BEGIN
     AND m.status = 'open';
 
   IF array_length(v_dep_ids, 1) IS NOT NULL THEN
+    PERFORM set_config('messflow.allow_ledger_purge', 'on', true);
     UPDATE public.deposits
     SET supersedes_deposit_id = NULL
     WHERE supersedes_deposit_id = ANY(v_dep_ids);
