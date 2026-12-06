@@ -371,14 +371,35 @@ export function SettingsPage() {
                   month: 'short',
                   year: 'numeric',
                 });
-                await repository.createNotice(
-                  {
-                    title: `New Bill: ${billTitle.trim()} (৳${(paisa / 100).toFixed(2)})`,
-                    body: `Last Date: ${formattedLastDate}. Per member share: ৳${(perMember / 100).toFixed(2)}. Please pay on or before ${formattedLastDate}.`,
-                    target_member_id: null,
-                  },
-                  currentMember.id,
-                );
+                const billNoticeTitle = `New Bill: ${billTitle.trim()} (৳${(paisa / 100).toFixed(2)})`;
+                const billNoticeBody = `Last Date: ${formattedLastDate}. Per member share: ৳${(perMember / 100).toFixed(2)}. Please pay on or before ${formattedLastDate}.`;
+
+                await Promise.allSettled([
+                  repository.createNotice(
+                    {
+                      title: billNoticeTitle,
+                      body: billNoticeBody,
+                      target_member_id: null,
+                    },
+                    currentMember.id,
+                  ),
+                  repository.createAnnouncement(
+                    {
+                      title: billNoticeTitle,
+                      body: billNoticeBody,
+                      category: 'billing',
+                      is_pinned: false,
+                    },
+                    currentMember.id,
+                  ),
+                  repository.sendChatMessage(
+                    {
+                      body: `📢 ${billNoticeTitle}\n${billNoticeBody}`,
+                      recipient_id: null,
+                    },
+                    currentMember.id,
+                  ),
+                ]);
               }
               setEditingBillId(null);
               setBillTitle('');
@@ -386,6 +407,7 @@ export function SettingsPage() {
               await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['recurring-bills'] }),
                 queryClient.invalidateQueries({ queryKey: ['mess-notices'] }),
+                queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
               ]);
             }}
           >
