@@ -879,13 +879,27 @@ export function DashboardPage({
                   hint={`${t('Opening', 'শুরু')} ${formatBdt(report.fundSummary.openingBalancePaisa)} · ${t('Reimb paid', 'ফেরত')} ${formatBdt(report.fundSummary.reimbursementsPaidPaisa)}`}
                   icon={<Landmark className="h-4 w-4 text-emerald-600" />}
                 />
-                <StatCard
-                  tone="lavender"
-                  label={t('Monthly Deposits', 'মাসিক জমা')}
-                  value={formatBdt(report.fundSummary.totalDepositsPaisa)}
-                  hint={`${data?.deposits.filter((d) => !d.is_reversed && (d.approval_status ?? 'approved') === 'approved').length ?? 0} ${t('posted deposits', 'টি জমা')}`}
-                  icon={<Wallet className="h-4 w-4 text-violet-600" />}
-                />
+                {(() => {
+                  const personalCreditsPaisa = report.memberSummaries.reduce(
+                    (acc, m) => acc + m.unpaidReimbursementPaisa,
+                    0,
+                  );
+                  const totalContributionsPaisa =
+                    report.fundSummary.totalDepositsPaisa + personalCreditsPaisa;
+                  return (
+                    <StatCard
+                      tone="lavender"
+                      label={t('Monthly Deposits', 'মাসিক জমা')}
+                      value={formatBdt(totalContributionsPaisa)}
+                      hint={
+                        personalCreditsPaisa > 0
+                          ? `${t('Cash', 'ক্যাশ')} ${formatBdt(report.fundSummary.totalDepositsPaisa)} + ${t('Personal', 'পার্সোনাল')} ${formatBdt(personalCreditsPaisa)}`
+                          : `${data?.deposits.filter((d) => !d.is_reversed && (d.approval_status ?? 'approved') === 'approved').length ?? 0} ${t('posted deposits', 'টি জমা')}`
+                      }
+                      icon={<Wallet className="h-4 w-4 text-violet-600" />}
+                    />
+                  );
+                })()}
                 <StatCard
                   tone="peach"
                   label={t('Monthly Expenses', 'মাসিক খরচ')}
@@ -1392,7 +1406,16 @@ export function DashboardPage({
                     key: 'dep',
                     header: t('Deposits', 'জমা'),
                     align: 'right',
-                    render: (m) => <CurrencyText paisa={m.depositsPaisa} />,
+                    render: (m) => (
+                      <div className="text-right">
+                        <CurrencyText paisa={m.depositsPaisa + m.unpaidReimbursementPaisa} />
+                        {m.unpaidReimbursementPaisa > 0 && (
+                          <span className="block text-[10px] font-medium text-emerald-700">
+                            +{formatBdt(m.unpaidReimbursementPaisa)} personal
+                          </span>
+                        )}
+                      </div>
+                    ),
                   },
                   {
                     key: 'meals',
