@@ -299,12 +299,12 @@ export function PollsTab({ members }: { members: Member[] }) {
                         onClick={() => toggleOption(poll, opt.id)}
                         className={`w-full text-left rounded-xl border p-2.5 transition-colors relative overflow-hidden ${
                           isSelected
-                            ? 'border-primary-500 bg-primary-50/40 dark:bg-primary-950/30'
+                            ? 'border-violet-500 bg-violet-50/40 dark:bg-violet-950/30'
                             : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                         } ${!canVote ? 'cursor-default' : 'cursor-pointer'}`}
                       >
                         <div
-                          className="absolute inset-y-0 left-0 bg-primary-500/10 dark:bg-primary-400/15 transition-all"
+                          className="absolute inset-y-0 left-0 bg-violet-500/10 dark:bg-violet-400/15 transition-all"
                           style={{ width: `${pct}%` }}
                         />
                         <div className="relative flex items-center justify-between gap-2 text-sm">
@@ -312,7 +312,7 @@ export function PollsTab({ members }: { members: Member[] }) {
                             <span
                               className={`h-4 w-4 rounded-full border flex items-center justify-center ${
                                 isSelected
-                                  ? 'bg-primary-600 border-primary-600 text-white'
+                                  ? 'bg-[#762BFF] border-[#762BFF] text-white'
                                   : 'border-slate-300 dark:border-slate-600'
                               }`}
                             >

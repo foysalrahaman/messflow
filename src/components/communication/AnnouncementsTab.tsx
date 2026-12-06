@@ -215,7 +215,7 @@ export function AnnouncementsTab({
           {announcements.map((ann) => {
             const author = memberMap.get(ann.created_by);
             return (
-              <Card key={ann.id} className={ann.is_pinned ? 'border-primary-300 dark:border-primary-700' : ''}>
+              <Card key={ann.id} className={ann.is_pinned ? 'border-violet-300 dark:border-violet-700' : ''}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <MemberAvatar
@@ -257,7 +257,7 @@ export function AnnouncementsTab({
                         title={ann.is_pinned ? t('Unpin', 'আনপিন') : t('Pin', 'পিন')}
                       >
                         {ann.is_pinned ? (
-                          <PinOff className="h-4 w-4 text-primary-600" />
+                          <PinOff className="h-4 w-4 text-violet-600" />
                         ) : (
                           <Pin className="h-4 w-4" />
                         )}
@@ -324,7 +324,7 @@ export function AnnouncementsTab({
                       setReplyDrafts((prev) => ({ ...prev, [ann.id]: e.target.value }))
                     }
                     placeholder={t('Write a reply...', 'উত্তর লিখুন...')}
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                   <Button
                     size="sm"

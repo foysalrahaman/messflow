@@ -151,7 +151,7 @@ export function NotificationsTab({
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
-              <BellRing className="h-4 w-4 text-primary-600" />
+              <BellRing className="h-4 w-4 text-violet-600" />
               {t('Notification Preferences', 'নোটিফিকেশন পছন্দসমূহ')}
             </span>
             {isWebPushSupported() && getVapidPublicKey() && (
@@ -163,7 +163,7 @@ export function NotificationsTab({
             )}
           </div>
           {pushMessage && (
-            <p className="text-xs text-primary-700 dark:text-primary-300">{pushMessage}</p>
+            <p className="text-xs text-violet-700 dark:text-violet-300">{pushMessage}</p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 cursor-pointer">
@@ -213,11 +213,11 @@ export function NotificationsTab({
           {notifications.map((n) => (
             <Card
               key={n.id}
-              className={!n.is_read ? 'border-primary-300 dark:border-primary-700 bg-primary-50/20 dark:bg-primary-950/15' : ''}
+              className={!n.is_read ? 'border-violet-300 dark:border-violet-700 bg-violet-50/20 dark:bg-violet-950/15' : ''}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="mt-0.5 rounded-lg p-2 bg-slate-100 dark:bg-slate-800 text-primary-600 dark:text-primary-400 shrink-0">
+                  <div className="mt-0.5 rounded-lg p-2 bg-slate-100 dark:bg-slate-800 text-violet-600 dark:text-violet-400 shrink-0">
                     {n.type === 'bill_reminder' ? (
                       <Receipt className="h-4 w-4" />
                     ) : n.type === 'daily_meal_summary' ? (
@@ -244,7 +244,7 @@ export function NotificationsTab({
                     <Link
                       to={n.link}
                       onClick={() => void handleMarkOneRead(n.id)}
-                      className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline"
+                      className="text-xs font-medium text-violet-600 dark:text-violet-400 hover:underline"
                     >
                       {t('Open', 'খুলুন')}
                     </Link>

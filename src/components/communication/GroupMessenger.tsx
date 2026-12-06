@@ -304,7 +304,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                       msg.is_deleted
                         ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 italic border border-slate-200 dark:border-slate-700'
                         : isOwn
-                          ? 'bg-primary-600 text-white rounded-br-sm'
+                          ? 'bg-[#762BFF] text-white rounded-br-sm'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-bl-sm'
                     }`}
                   >
@@ -312,8 +312,8 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                       <div
                         className={`mb-1.5 rounded-lg px-2.5 py-1 text-xs border-l-2 ${
                           isOwn
-                            ? 'bg-primary-700/60 border-white/60 text-white/90'
-                            : 'bg-slate-200/70 dark:bg-slate-700/60 border-primary-500 text-slate-700 dark:text-slate-300'
+                            ? 'bg-violet-800/70 border-white/60 text-white/90'
+                            : 'bg-slate-200/70 dark:bg-slate-700/60 border-violet-500 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         <div className="font-semibold">
@@ -383,7 +383,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                             onClick={() => void handleToggleReaction(msg.id, emoji)}
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs border transition-colors ${
                               reacted
-                                ? 'bg-primary-50 dark:bg-primary-950/60 border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300'
+                                ? 'bg-violet-50 dark:bg-violet-950/60 border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300'
                                 : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                             }`}
                           >
@@ -401,7 +401,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                       <button
                         type="button"
                         onClick={() => setReplyTo(msg)}
-                        className="p-1 hover:text-primary-600 dark:hover:text-primary-400 rounded"
+                        className="p-1 hover:text-violet-600 dark:hover:text-violet-400 rounded"
                         title={t('Reply', 'উত্তর দিন')}
                       >
                         <Reply className="h-3.5 w-3.5" />
@@ -412,7 +412,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                           onClick={() =>
                             setReactionPickerId((prev) => (prev === msg.id ? null : msg.id))
                           }
-                          className="p-1 hover:text-primary-600 dark:hover:text-primary-400 rounded"
+                          className="p-1 hover:text-violet-600 dark:hover:text-violet-400 rounded"
                           title={t('React', 'রিঅ্যাক্ট করুন')}
                         >
                           <Smile className="h-3.5 w-3.5" />
@@ -439,7 +439,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
                             setEditingMsg(msg);
                             setEditDraft(msg.body);
                           }}
-                          className="p-1 hover:text-primary-600 dark:hover:text-primary-400 rounded"
+                          className="p-1 hover:text-violet-600 dark:hover:text-violet-400 rounded"
                           title={t('Edit', 'এডিট')}
                         >
                           <Edit3 className="h-3.5 w-3.5" />
@@ -469,7 +469,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
       {replyTo && (
         <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
           <div className="min-w-0">
-            <span className="font-semibold text-primary-600 dark:text-primary-400">
+            <span className="font-semibold text-violet-600 dark:text-violet-400">
               {t('Replying to', 'উত্তর দিচ্ছেন')}{' '}
               {memberMap.get(replyTo.sender_id)?.display_name ?? t('Member', 'সদস্য')}:
             </span>{' '}
@@ -497,7 +497,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
             'Write a message... (Enter for new line, Ctrl+Enter to send)',
             'মেসেজ লিখুন... (Enter = নতুন লাইন, Ctrl+Enter = পাঠান)',
           )}
-          className="flex-1 resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500 max-h-32"
+          className="flex-1 resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 max-h-32"
         />
         <Button
           type="button"
@@ -522,7 +522,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
             rows={4}
             value={editDraft}
             onChange={(e) => setEditDraft(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
           />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEditingMsg(null)}>
