@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -137,6 +137,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { repository, currentMember, isDemoMode, signOut, switchDemoMember, refreshProfile } =
     useAuth();
   const { lang, setLang, t } = useLanguage();
@@ -748,13 +749,16 @@ export function AppShell({
             <button
               type="button"
               aria-label="Notifications"
-              onClick={() => setNotifOpen(true)}
+              title={t('Communication Center', 'যোগাযোগ কেন্দ্র')}
+              onClick={() => navigate('/communication')}
               className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:w-9"
             >
               <Bell className="h-4 w-4" />
-              {totalBadgeCount > 0 && (
+              {commUnreadCount + totalBadgeCount > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
-                  {totalBadgeCount}
+                  {commUnreadCount + totalBadgeCount > 99
+                    ? '99+'
+                    : commUnreadCount + totalBadgeCount}
                 </span>
               )}
             </button>
