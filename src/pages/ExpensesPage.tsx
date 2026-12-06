@@ -169,7 +169,7 @@ function safeEvalArithmetic(expr: string): number | null {
  * Evaluates trailing `expr=` on any line inside the Description textarea
  * (e.g. "Rice - 65*5=" -> "Rice - 65*5=325").
  */
-function autoEvaluateInlineEquals(text: string): string {
+export function autoEvaluateInlineEquals(text: string): string {
   return text
     .split('\n')
     .map((line) => {
@@ -191,7 +191,7 @@ function autoEvaluateInlineEquals(text: string): string {
  * Extracts optional itemized cost lines from multi-line expense descriptions
  * (e.g. "Rice 10kg - 650", "Chicken: 320.50", "Potato 120 tk").
  */
-function parseExpenseItemLines(notes: string | null | undefined): {
+export function parseExpenseItemLines(notes: string | null | undefined): {
   lines: ParsedExpenseLine[];
   parsedSumPaisa: number;
   numericLineCount: number;

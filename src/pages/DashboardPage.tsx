@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { autoEvaluateInlineEquals, parseExpenseItemLines } from '@/pages/ExpensesPage';
 import {
   AlertBanner,
   Badge,
@@ -1368,12 +1369,38 @@ export function DashboardPage({
           <FieldLabel htmlFor="dash-exp-notes" label="Description (Optional)">
             <textarea
               id="dash-exp-notes"
-              rows={2}
+              rows={3}
               value={expNotes}
-              onChange={(e) => setExpNotes(e.target.value)}
-              placeholder="e.g., Rice 5kg - 325, Chicken - 320"
+              onChange={(e) => {
+                const isDelete =
+                  (e.nativeEvent as InputEvent | undefined)?.inputType?.startsWith('delete') ?? false;
+                const evaluated = isDelete ? e.target.value : autoEvaluateInlineEquals(e.target.value);
+                setExpNotes(evaluated);
+                const parsed = parseExpenseItemLines(evaluated);
+                if (parsed.numericLineCount > 0 && parsed.parsedSumPaisa > 0) {
+                  setExpAmount((parsed.parsedSumPaisa / 100).toFixed(2));
+                }
+              }}
+              placeholder={'e.g., rice = 200\nfish = 120'}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
+            {(() => {
+              const parsed = parseExpenseItemLines(expNotes);
+              if (parsed.numericLineCount === 0) return null;
+              return (
+                <div className="mt-1.5 flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <span>
+                    {parsed.numericLineCount} items ·{' '}
+                    <strong className="font-mono-num text-slate-900 dark:text-slate-100">
+                      {formatBdt(parsed.parsedSumPaisa)}
+                    </strong>
+                  </span>
+                  <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    Auto-summed
+                  </span>
+                </div>
+              );
+            })()}
           </FieldLabel>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <FieldLabel htmlFor="dash-exp-amt" label="Amount (BDT)" required>
