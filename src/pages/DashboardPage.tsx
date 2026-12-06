@@ -176,6 +176,7 @@ export function DashboardPage({
 
   const [analyticsMode, setAnalyticsMode] = useState<'spend' | 'meals' | 'rate'>('spend');
   const [selectedDayIso, setSelectedDayIso] = useState<string | null>(null);
+  const [txSort, setTxSort] = useState<'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc'>('date_desc');
 
   const data = monthQuery.data;
   const isMonthClosed = data?.month.status === 'closed';
@@ -461,8 +462,15 @@ export function DashboardPage({
       });
     }
 
-    return list.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
-  }, [data, members]);
+    return list
+      .sort((a, b) => {
+        if (txSort === 'date_asc') return a.date.localeCompare(b.date);
+        if (txSort === 'amount_desc') return Math.abs(b.amountPaisa) - Math.abs(a.amountPaisa);
+        if (txSort === 'amount_asc') return Math.abs(a.amountPaisa) - Math.abs(b.amountPaisa);
+        return b.date.localeCompare(a.date);
+      })
+      .slice(0, 50);
+  }, [data, members, txSort]);
 
   return (
     <div className="space-y-5">
@@ -1073,14 +1081,35 @@ export function DashboardPage({
           {/* Row 3: Transactions & Member Balances */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <Card className="p-5 lg:col-span-5">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Recent Transactions</h2>
-                  <p className="text-xs text-slate-500">Latest activity in {activeMonthId}</p>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {t('Recent Transactions', 'সাম্প্রতিক লেনদেন')}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {t(`Latest activity in ${activeMonthId}`, `${activeMonthId} মাসের লেনদেন`)}
+                  </p>
                 </div>
-                <Link to="/expenses" className="text-xs font-semibold text-violet-700 hover:underline">
-                  See all →
-                </Link>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Sort recent transactions"
+                    value={txSort}
+                    onChange={(e) =>
+                      setTxSort(
+                        e.target.value as 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc',
+                      )
+                    }
+                    className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs transition hover:border-violet-300"
+                  >
+                    <option value="date_desc">{t('Newest → Oldest', 'নতুন → পুরনো')}</option>
+                    <option value="date_asc">{t('Oldest → Newest', 'পুরনো → নতুন')}</option>
+                    <option value="amount_desc">{t('High → Low (৳)', 'বেশি → কম (৳)')}</option>
+                    <option value="amount_asc">{t('Low → High (৳)', 'কম → বেশি (৳)')}</option>
+                  </select>
+                  <Link to="/expenses" className="text-xs font-semibold text-violet-700 hover:underline">
+                    {t('See all →', 'সব দেখুন →')}
+                  </Link>
+                </div>
               </div>
               {recentTransactions.length === 0 ? (
                 <EmptyState
