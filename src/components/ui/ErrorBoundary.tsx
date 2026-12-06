@@ -36,8 +36,9 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     });
     if (isChunkLoadError(error.message || '')) {
       try {
-        if (!window.sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
-          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+        const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+        if (!Number.isFinite(last) || Date.now() - last > 10_000) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
           window.location.reload();
         }
       } catch {

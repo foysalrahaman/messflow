@@ -4,7 +4,7 @@ import { MessflowApp } from '@/App';
 import { LocalMessRepository, createInitialLocalDb } from '@/lib/data/localRepository';
 
 describe('CommunicationPage UI & Mobile Navigation', () => {
-  it('renders 4-item mobile bottom navigation (Home, Meals, Messages, Menu)', async () => {
+  it('renders 5-item mobile bottom navigation (Home, Meals, Messages, Account, Reports)', async () => {
     const repo = new LocalMessRepository(createInitialLocalDb(), false);
     render(<MessflowApp injectedRepository={repo} initialEntries={['/dashboard']} />);
 
@@ -13,7 +13,8 @@ describe('CommunicationPage UI & Mobile Navigation', () => {
     expect(mobileNav).toHaveTextContent('Home');
     expect(mobileNav).toHaveTextContent('Meals');
     expect(mobileNav).toHaveTextContent('Messages');
-    expect(mobileNav).toHaveTextContent('Menu');
+    expect(mobileNav).toHaveTextContent('Account');
+    expect(mobileNav).toHaveTextContent('Reports');
   });
 
   it('sends on Enter and keeps Shift+Enter as newline on desktop in GroupMessenger', async () => {

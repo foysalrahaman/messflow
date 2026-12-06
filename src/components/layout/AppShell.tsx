@@ -37,7 +37,7 @@ import { formatMonthLabel, getCurrentMonthId, shiftMonthId } from '@/lib/calenda
 import { formatBdt } from '@/lib/money';
 import { getSupabaseClient } from '@/lib/supabase';
 import type { Member } from '@/types/domain';
-import { Badge, Button, FieldLabel, Modal, cn } from '@/components/ui/Primitives';
+import { Button, FieldLabel, Modal, cn } from '@/components/ui/Primitives';
 import { AvatarCropper } from '@/components/AvatarCropper';
 import {
   MessengerHeaderButton,
@@ -142,7 +142,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const { pathname } = useLocation();
-  const { repository, currentMember, isDemoMode, signOut, switchDemoMember, refreshProfile } =
+  const { repository, currentMember, isDemoMode, signOut, refreshProfile } =
     useAuth();
   const { lang, setLang, t } = useLanguage();
 
@@ -489,131 +489,122 @@ export function AppShell({
         </nav>
       </aside>
 
-      {/* Mobile Slide-Out Drawer */}
+      {/* Mobile PC-Style Slide-Out Sidebar Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden print:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/45"
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="relative mt-auto flex max-h-[84vh] w-full flex-col rounded-t-3xl border-t border-slate-200/80 bg-white shadow-2xl">
-            <div className="flex flex-col items-center pt-2.5 pb-1">
-              <span className="h-1 w-10 rounded-full bg-slate-300" />
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-200/70 px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <img src="/logo.png" alt="MESSFLOW" className="h-6 w-6 rounded-md object-contain" />
-                <span className="text-sm font-bold text-slate-900">
-                  {t('All Features', 'সব মেনু')}
-                </span>
+          <div className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200/80 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#141724]">
+            <div className="flex items-center justify-between border-b border-slate-200/70 px-4 py-3.5 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <img src="/logo.png" alt="MESSFLOW" className="h-7 w-7 rounded-lg object-contain" />
+                <div>
+                  <span className="block text-sm font-extrabold tracking-tight">
+                    <span className="text-[#151438] dark:text-white">Mess</span>
+                    <span className="text-[#762BFF]">Flow</span>
+                  </span>
+                  <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                    {t('Smart Ledger', 'স্মার্ট লেজার')}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileNavOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {currentMember && (
-              <div className="border-b border-slate-200/70 px-4 py-3">
-                <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
+              <div className="border-b border-slate-200/70 px-3 py-2.5 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-900/60">
+                  <div className="flex min-w-0 items-center gap-2">
                     {currentMember.avatar_url ? (
                       <img
                         src={currentMember.avatar_url}
                         alt={currentMember.display_name}
-                        className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
+                        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
                       />
                     ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
                         {currentMember.display_name.slice(0, 1).toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <span className="block truncate text-xs font-bold text-slate-800">
+                      <span className="block truncate text-xs font-bold text-slate-800 dark:text-slate-100">
                         {currentMember.display_name}
                       </span>
                       <span className="block truncate text-[10px] text-slate-500">
-                        {currentMember.room_number || currentMember.email || 'Mess Member'}
+                        {currentMember.role}
                       </span>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Badge tone={currentMember.role === 'admin' ? 'indigo' : 'slate'}>
-                      {currentMember.role}
-                    </Badge>
-                    {!isDemoMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileNavOpen(false);
-                          void signOut();
-                        }}
-                        aria-label="Sign out"
-                        title={t('Sign out', 'লগআউট')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
-                      >
-                        <LogOut className="h-3 w-3" />
-                        {t('Sign out', 'লগআউট')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {isDemoMode && members.length > 0 && (
-                  <div className="mt-2">
-                    <select
-                      id="mobile-demo-actor-select"
-                      aria-label="Preview Role"
-                      value={currentMember.id}
-                      onChange={(e) => void switchDemoMember(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                  {!isDemoMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileNavOpen(false);
+                        void signOut();
+                      }}
+                      aria-label="Sign out"
+                      title={t('Sign out', 'লগআউট')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700"
                     >
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.display_name} ({m.role})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                      <LogOut className="h-3 w-3" />
+                      {t('Sign out', 'লগআউট')}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
             <nav
-              className="grid flex-1 grid-cols-3 gap-2 overflow-y-auto p-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+              className="flex-1 space-y-1 overflow-y-auto px-3 py-3 pb-[calc(1rem+env(safe-area-inset-bottom))]"
               aria-label="Mobile menu"
             >
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
+                const isComm = item.to === '/communication';
                 return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-center transition-all active:scale-95',
-                        isActive
-                          ? 'border-violet-300 bg-violet-100/80 text-violet-800 shadow-2xs'
-                          : 'border-slate-200/70 bg-slate-50/70 text-slate-700 hover:bg-slate-100',
-                      )
-                    }
-                  >
-                    <div
-                      className={cn(
-                        'flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs',
-                        item.iconBg,
-                      )}
+                  <div key={item.to}>
+                    {isComm && (
+                      <div className="my-2 border-t border-slate-200/80 dark:border-slate-800" />
+                    )}
+                    <NavLink
+                      to={item.to}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition-all',
+                          isActive
+                            ? 'bg-violet-50 text-[#762BFF] shadow-2xs dark:bg-violet-950/50 dark:text-violet-300'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60',
+                        )
+                      }
                     >
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <span className="line-clamp-1 text-[11px] font-semibold">
-                      {lang === 'bn' ? item.bnLabel : item.label}
-                    </span>
-                  </NavLink>
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          className={cn(
+                            'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-xs',
+                            item.iconBg,
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                        </span>
+                        <span>{lang === 'bn' ? item.bnLabel : item.label}</span>
+                      </span>
+                      {isComm && commUnreadCount > 0 && (
+                        <span className="rounded-full bg-[#762BFF] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          {commUnreadCount > 99 ? '99+' : commUnreadCount}
+                        </span>
+                      )}
+                    </NavLink>
+                  </div>
                 );
               })}
             </nav>
@@ -625,22 +616,15 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Structured Top Navigation */}
         <header className="sticky top-0 z-30 flex min-h-14 flex-nowrap items-center justify-between gap-1.5 border-b border-slate-200/70 bg-white/90 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur-xs sm:min-h-16 sm:gap-2 sm:px-4 lg:px-6 print:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              to="/dashboard"
-              aria-label="MessFlow Dashboard"
-              className="flex shrink-0 items-center gap-1.5 rounded-lg transition-opacity hover:opacity-85 lg:hidden"
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              aria-label={t('Open menu', 'মেনু খুলুন')}
+              onClick={() => setMobileNavOpen(true)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 lg:hidden"
             >
-              <img
-                src="/logo.png"
-                alt="MessFlow"
-                className="h-7 w-7 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200/70 sm:h-8 sm:w-8"
-              />
-              <span className="hidden text-sm font-extrabold tracking-tight sm:inline">
-                <span className="text-[#151438]">Mess</span>
-                <span className="text-[#6d00ff]">Flow</span>
-              </span>
-            </Link>
+              <Menu className="h-4 w-4" />
+            </button>
 
             <div className="flex min-w-0 items-center rounded-xl border border-slate-200/80 bg-[#f6f7fb] p-0.5">
               <button
@@ -740,7 +724,9 @@ export function AppShell({
               )}
             </button>
 
-            <MessengerHeaderButton members={members} unreadChatCount={unreadChatCount} />
+            <div className="hidden lg:block">
+              <MessengerHeaderButton members={members} unreadChatCount={unreadChatCount} />
+            </div>
 
             <NotificationsHeaderBell
               members={members}
@@ -1118,10 +1104,10 @@ export function AppShell({
       </Modal>
       </div>
 
-      {/* Mobile Bottom One-Handed Quick Navigation (4-Item Simplified App Bar) */}
+      {/* Mobile Bottom 5-Item Facebook-Style Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden print:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden print:hidden"
       >
         {[
           { to: '/dashboard', label: t('Home', 'হোম'), icon: LayoutDashboard, badge: 0 },
@@ -1132,6 +1118,8 @@ export function AppShell({
             icon: MessageSquare,
             badge: commUnreadCount,
           },
+          { to: '/account', label: t('Account', 'অ্যাকাউন্ট'), icon: UserCheck, badge: 0 },
+          { to: '/reports', label: t('Reports', 'রিপোর্ট'), icon: BarChart3, badge: 0 },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -1140,7 +1128,7 @@ export function AppShell({
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+                  'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors',
                   isActive ? 'font-bold text-[#762BFF]' : 'text-slate-500 dark:text-slate-400',
                 )
               }
@@ -1158,23 +1146,12 @@ export function AppShell({
                       </span>
                     )}
                   </span>
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </>
               )}
             </NavLink>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setMobileNavOpen(true)}
-          className={cn(
-            'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
-            mobileNavOpen ? 'font-bold text-[#762BFF]' : 'text-slate-500 dark:text-slate-400',
-          )}
-        >
-          <Menu className="h-4 w-4" />
-          <span>{t('Menu', 'মেনু')}</span>
-        </button>
       </nav>
 
       {/* Self-Service My Profile Modal */}
