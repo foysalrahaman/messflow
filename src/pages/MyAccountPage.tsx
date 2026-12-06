@@ -293,29 +293,29 @@ export function MyAccountPage({
 
             <StatCard
               tone="blue"
-              label="Total Meals & Food Cost"
-              value={`${formatMealUnits(totalMealsMilli)} meals`}
-              delta={`${formatBdt(accounting.liveMillRatePaisa)}/meal`}
+              label={t('Total Meals & Food Cost', 'মোট মিল ও খাবার খরচ')}
+              value={`${formatMealUnits(totalMealsMilli)} ${t('meals', 'মিল')}`}
+              delta={`${formatBdt(accounting.liveMillRatePaisa)}/${t('meal', 'মিল')}`}
               deltaTone="indigo"
-              hint={`Own ${formatMealUnits(summary.ownMealUnitsMilli)} + Guest ${formatMealUnits(summary.guestMealUnitsMilli)} · Food ${formatBdt(summary.foodLiabilityPaisa)}`}
+              hint={`${t('Own', 'নিজের')} ${formatMealUnits(summary.ownMealUnitsMilli)} + ${t('Guest', 'গেস্ট')} ${formatMealUnits(summary.guestMealUnitsMilli)} · ${t('Food', 'খাবার')} ${formatBdt(summary.foodLiabilityPaisa)}`}
               icon={<Utensils className="h-4 w-4 text-blue-600" />}
             />
 
             <StatCard
               tone={totalBillsDuePaisa > 0 ? 'peach' : 'mint'}
-              label="Rent & Utility Bills Share"
+              label={t('Rent & Utility Bills Share', 'ভাড়া ও ইউটিলিটি বিল')}
               value={formatBdt(totalBillsSharePaisa)}
-              delta={totalBillsDuePaisa === 0 ? 'All Paid' : `Due ${formatBdt(totalBillsDuePaisa)}`}
+              delta={totalBillsDuePaisa === 0 ? t('All Paid', 'সব পরিশোধিত') : `${t('Due', 'বাকি')} ${formatBdt(totalBillsDuePaisa)}`}
               deltaTone={totalBillsDuePaisa === 0 ? 'emerald' : 'amber'}
-              hint={`Paid ${formatBdt(totalBillsPaidPaisa)} of ${formatBdt(totalBillsSharePaisa)} (${memberBills.filter((b) => b.paid).length}/${memberBills.length} bills)`}
+              hint={`${t('Paid', 'পরিশোধিত')} ${formatBdt(totalBillsPaidPaisa)} / ${formatBdt(totalBillsSharePaisa)} (${memberBills.filter((b) => b.paid).length}/${memberBills.length})`}
               icon={<Home className="h-4 w-4 text-orange-600" />}
             />
 
             <StatCard
               tone="lavender"
-              label="All-In Monthly Cost"
+              label={t('All-In Monthly Cost', 'মাসের সর্বমোট খরচ')}
               value={formatBdt(grandTotalCostPaisa)}
-              hint={`Mess ${formatBdt(summary.totalLiabilityPaisa)} + Fixed Bills ${formatBdt(totalBillsSharePaisa)}`}
+              hint={`${t('Mess', 'মেস')} ${formatBdt(summary.totalLiabilityPaisa)} + ${t('Fixed Bills', 'ফিক্সড বিল')} ${formatBdt(totalBillsSharePaisa)}`}
               icon={<TrendingUp className="h-4 w-4 text-violet-600" />}
             />
           </div>
@@ -394,9 +394,14 @@ export function MyAccountPage({
                 <div className="flex items-center gap-2">
                   <Home className="h-4 w-4 text-orange-600" />
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">Rent, WiFi &amp; Fixed Bills</h2>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {t('Rent, WiFi & Fixed Bills', 'বাসা ভাড়া, ওয়াইফাই ও ফিক্সড বিল')}
+                    </h2>
                     <p className="text-xs text-slate-500">
-                      Split equally among {billSplitMemberCount} mess member{billSplitMemberCount > 1 ? 's' : ''}
+                      {t(
+                        `Split equally among ${billSplitMemberCount} mess member${billSplitMemberCount > 1 ? 's' : ''}`,
+                        `${billSplitMemberCount} জন মেম্বারের মধ্যে সমানভাবে বণ্টিত`,
+                      )}
                     </p>
                   </div>
                 </div>
@@ -455,20 +460,25 @@ export function MyAccountPage({
           <Card className="space-y-4 p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Personal Item &amp; Activity History</h2>
+                <h2 className="text-sm font-bold text-slate-900">
+                  {t('Personal Item & Activity History', 'ব্যক্তিগত আইটেম ও কার্যক্রমের ইতিহাস')}
+                </h2>
                 <p className="text-xs text-slate-500">
-                  Detailed log of extra items, deposits, personal expenses &amp; daily meals
+                  {t(
+                    'Detailed log of extra items, deposits, personal expenses & daily meals',
+                    'এক্সট্রা আইটেম, জমা, ব্যক্তিগত খরচ ও দৈনিক মিলের বিস্তারিত তালিকা',
+                  )}
                 </p>
               </div>
               <Tabs
                 value={historyTab}
                 onChange={setHistoryTab}
                 items={[
-                  { id: 'meals', label: 'Meal Log', count: memberDailyMeals.length },
-                  { id: 'extra', label: 'Extra Items', count: memberExtraCharges.length },
+                  { id: 'meals', label: t('Meal Log', 'মিল লগ'), count: memberDailyMeals.length },
+                  { id: 'extra', label: t('Extra Items', 'এক্সট্রা আইটেম'), count: memberExtraCharges.length },
                   {
                     id: 'deposits',
-                    label: 'Deposits & Personal Spend',
+                    label: t('Deposits & Personal Spend', 'জমা ও ব্যক্তিগত খরচ'),
                     count: memberDeposits.length + memberPersonalExpenses.length,
                   },
                 ]}

@@ -269,7 +269,7 @@ export function SettlementsPage({
             })
           }
         >
-          Settle via Fund
+          {t('Settle via Fund', 'ফান্ডের মাধ্যমে নিষ্পত্তি')}
         </Button>
       )}
     </RoleGuard>
@@ -333,7 +333,9 @@ export function SettlementsPage({
 
           {!isClosed && (
             <Card className="p-4">
-              <h2 className="mb-2.5 text-sm font-semibold text-slate-900">Pre-Close Checklist</h2>
+              <h2 className="mb-2.5 text-sm font-semibold text-slate-900">
+                {t('Pre-Close Checklist', 'মাস ক্লোজ করার চেকলিস্ট')}
+              </h2>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                   {pendingExpensesCount === 0 ? (
@@ -343,18 +345,19 @@ export function SettlementsPage({
                   )}
                   <span>
                     {pendingExpensesCount === 0
-                      ? '0 pending member expenses'
-                      : `${pendingExpensesCount} pending expense(s) must be resolved`}
+                      ? t('0 pending member expenses', '০টি অনুমোদন বাকি খরচ')
+                      : `${pendingExpensesCount} ${t('pending expense(s) must be resolved', 'টি অনুমোদন বাকি খরচ রয়েছে')}`}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                   <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-                  <span>Total meal units: {report.totalMealUnitsMilli / 1000}</span>
+                  <span>{t('Total meal units', 'মোট মিল ইউনিট')}: {report.totalMealUnitsMilli / 1000}</span>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                   <Scale className="h-4 w-4 text-teal-700" />
                   <span>
-                    Ledger invariant: {report.isBalanced ? 'Exact paisa match' : 'Pre-meal unallocated food'}
+                    {t('Ledger invariant', 'হিসাবের মিল')}:{' '}
+                    {report.isBalanced ? t('Exact paisa match', 'পয়সায়-পয়সায় মিল আছে') : t('Pre-meal unallocated food', 'মিলের আগে অবণ্টিত খাবার')}
                   </span>
                 </div>
               </div>
@@ -365,11 +368,15 @@ export function SettlementsPage({
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-rose-800">Member Owes the Central Fund</h2>
+                <h2 className="text-sm font-semibold text-rose-800">
+                  {t('Member Owes the Central Fund', 'মেম্বাররা মেস ফান্ডে দেবেন')}
+                </h2>
                 <Badge tone="rose">{owesFund.length}</Badge>
               </div>
               {owesFund.length === 0 ? (
-                <p className="text-xs text-slate-500">No members currently owe money to the Central Fund.</p>
+                <p className="text-xs text-slate-500">
+                  {t('No members currently owe money to the Central Fund.', 'বর্তমানে কোনো মেম্বারের কাছে টাকা বাকি নেই।')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100">
                   {owesFund.map((m) => (
@@ -377,12 +384,12 @@ export function SettlementsPage({
                       <div>
                         <span className="font-semibold text-slate-900">{m.displayName}</span>
                         <span className="block text-xs text-slate-500">
-                          Liability {formatBdt(m.totalLiabilityPaisa)} · Guest {formatBdt(m.guestFoodLiabilityPaisa)} · HH {formatBdt(m.householdLiabilityPaisa)} · Extra {formatBdt(m.otherChargesPaisa)}
+                          {t('Liability', 'খরচ')} {formatBdt(m.totalLiabilityPaisa)} · {t('Guest', 'গেস্ট')} {formatBdt(m.guestFoodLiabilityPaisa)} · HH {formatBdt(m.householdLiabilityPaisa)} · {t('Extra', 'এক্সট্রা')} {formatBdt(m.otherChargesPaisa)}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-mono-num font-bold text-rose-700">
-                          Pay {formatBdt(Math.abs(m.netBalancePaisa))}
+                          {t('Pay', 'দিবেন')} {formatBdt(Math.abs(m.netBalancePaisa))}
                         </span>
                         {renderMemberAction(m, 'member_to_fund')}
                       </div>
@@ -394,11 +401,15 @@ export function SettlementsPage({
 
             <Card className="p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-emerald-800">Central Fund Owes the Member</h2>
+                <h2 className="text-sm font-semibold text-emerald-800">
+                  {t('Central Fund Owes the Member', 'মেস ফান্ড থেকে মেম্বার পাবেন')}
+                </h2>
                 <Badge tone="emerald">{fundOwes.length}</Badge>
               </div>
               {fundOwes.length === 0 ? (
-                <p className="text-xs text-slate-500">Central Fund does not owe any member.</p>
+                <p className="text-xs text-slate-500">
+                  {t('Central Fund does not owe any member.', 'কোনো মেম্বারের মেস ফান্ড থেকে পাওনা নেই।')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100">
                   {fundOwes.map((m) => (
@@ -406,12 +417,12 @@ export function SettlementsPage({
                       <div>
                         <span className="font-semibold text-slate-900">{m.displayName}</span>
                         <span className="block text-xs text-slate-500">
-                          Deposits {formatBdt(m.depositsPaisa)} · Unpaid reimb {formatBdt(m.unpaidReimbursementPaisa)}
+                          {t('Deposits', 'জমা')} {formatBdt(m.depositsPaisa)} · {t('Unpaid reimb', 'বকেয়া রিইম্বার্সমেন্ট')} {formatBdt(m.unpaidReimbursementPaisa)}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-mono-num font-bold text-emerald-700">
-                          Receive {formatBdt(m.netBalancePaisa)}
+                          {t('Receive', 'পাবেন')} {formatBdt(m.netBalancePaisa)}
                         </span>
                         {renderMemberAction(m, 'fund_to_member')}
                       </div>
@@ -424,11 +435,15 @@ export function SettlementsPage({
 
           <Card className="p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Settled Members (৳0.00)</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {t('Settled Members (৳0.00)', 'হিসাব সমান মেম্বার (৳0.00)')}
+              </h2>
               <Badge tone="slate">{settled.length}</Badge>
             </div>
             {settled.length === 0 ? (
-              <p className="text-xs text-slate-500">No members are at exact ৳0.00 balance yet.</p>
+              <p className="text-xs text-slate-500">
+                {t('No members are at exact ৳0.00 balance yet.', 'এখনো কোনো মেম্বারের ব্যালেন্স ০.০০ টাকায় সমান হয়নি।')}
+              </p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {settled.map((m) => (

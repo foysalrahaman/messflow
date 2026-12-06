@@ -291,43 +291,47 @@ export function ReportsPage({
           {reportTab === 'monthly' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 print:gap-2">
-                <StatCard label="Live Mill Rate" value={formatBdt(report.liveMillRatePaisa)} highlighted />
+                <StatCard label={t('Live Mill Rate', 'লাইভ মিল রেট')} value={formatBdt(report.liveMillRatePaisa)} highlighted />
                 <StatCard
-                  label="Total Meal Units"
+                  label={t('Total Meal Units', 'মোট মিল ইউনিট')}
                   value={formatMealUnits(report.totalMealUnitsMilli)}
-                  hint={`Regular ${formatMealUnits(report.totalRegularMealUnitsMilli)} + Guest ${formatMealUnits(report.totalGuestMealUnitsMilli)}`}
+                  hint={`${t('Regular', 'নিয়মিত')} ${formatMealUnits(report.totalRegularMealUnitsMilli)} + ${t('Guest', 'গেস্ট')} ${formatMealUnits(report.totalGuestMealUnitsMilli)}`}
                 />
                 <StatCard
-                  label="Total Expenses"
+                  label={t('Total Expenses', 'মোট খরচ')}
                   value={formatBdt(report.totalExpensesPaisa)}
-                  hint={`Food ${formatBdt(report.eligibleFoodExpensePaisa)} · Household ${formatBdt(report.householdExpensePaisa)}`}
+                  hint={`${t('Food', 'খাবার')} ${formatBdt(report.eligibleFoodExpensePaisa)} · ${t('Household', 'অন্যান্য')} ${formatBdt(report.householdExpensePaisa)}`}
                 />
                 <StatCard
-                  label="Fund Balance"
+                  label={t('Fund Balance', 'ফান্ড ব্যালেন্স')}
                   value={formatBdt(report.fundSummary.currentFundBalancePaisa)}
-                  hint={`Deposits ${formatBdt(report.fundSummary.totalDepositsPaisa)}`}
+                  hint={`${t('Deposits', 'জমা')} ${formatBdt(report.fundSummary.totalDepositsPaisa)}`}
                 />
               </div>
 
               <Card className="p-4">
                 <h2 className="mb-3 text-sm font-semibold text-slate-900">
-                  Member Financial Summary ({activeMonthId})
+                  {t(`Member Financial Summary (${activeMonthId})`, `মেম্বারদের আর্থিক সারসংক্ষেপ (${activeMonthId})`)}
                 </h2>
                 <ResponsiveTable
                   rows={report.memberSummaries}
                   keyExtractor={(m) => m.memberId}
                   columns={[
-                    { key: 'name', header: 'Member', render: (m) => <span className="font-medium">{m.displayName}</span> },
-                    { key: 'dep', header: 'Deposits', align: 'right', render: (m) => <span className="font-mono-num">{formatBdt(m.depositsPaisa)}</span> },
-                    { key: 'meals', header: 'Total Units', align: 'right', render: (m) => <span className="font-mono-num">{formatMealUnits(m.totalMealUnitsMilli)}</span> },
-                    { key: 'cost', header: 'Liability', align: 'right', render: (m) => <span className="font-mono-num">{formatBdt(m.totalLiabilityPaisa)}</span> },
-                    { key: 'net', header: 'Net Balance', align: 'right', render: (m) => <CurrencyText paisa={m.netBalancePaisa} colorSemantic /> },
+                    { key: 'name', header: t('Member', 'মেম্বার'), render: (m) => <span className="font-medium">{m.displayName}</span> },
+                    { key: 'dep', header: t('Deposits', 'জমা'), align: 'right', render: (m) => <span className="font-mono-num">{formatBdt(m.depositsPaisa)}</span> },
+                    { key: 'meals', header: t('Total Units', 'মোট ইউনিট'), align: 'right', render: (m) => <span className="font-mono-num">{formatMealUnits(m.totalMealUnitsMilli)}</span> },
+                    { key: 'cost', header: t('Liability', 'দেনা / খরচ'), align: 'right', render: (m) => <span className="font-mono-num">{formatBdt(m.totalLiabilityPaisa)}</span> },
+                    { key: 'net', header: t('Net Balance', 'নিট ব্যালেন্স'), align: 'right', render: (m) => <CurrencyText paisa={m.netBalancePaisa} colorSemantic /> },
                     {
                       key: 'st',
-                      header: 'Status',
+                      header: t('Status', 'অবস্থা'),
                       render: (m) => (
                         <Badge tone={m.netBalancePaisa < 0 ? 'rose' : m.netBalancePaisa > 0 ? 'emerald' : 'slate'}>
-                          {m.netBalancePaisa < 0 ? 'Member Owes' : m.netBalancePaisa > 0 ? 'Fund Owes' : 'Settled'}
+                          {m.netBalancePaisa < 0
+                            ? t('Member Owes', 'বাকি আছে')
+                            : m.netBalancePaisa > 0
+                              ? t('Fund Owes', 'পাবেন')
+                              : t('Settled', 'সমান')}
                         </Badge>
                       ),
                     },
@@ -529,7 +533,7 @@ export function ReportsPage({
                   onClick={() => syncMutation.mutate()}
                 >
                   <FileSpreadsheet className="h-4 w-4" />
-                  Sync {activeMonthId} to Google Sheets
+                  {t(`Sync ${activeMonthId} to Google Sheets`, `${activeMonthId} গুগল শিটে সিঙ্ক করুন`)}
                 </Button>
               </div>
 

@@ -1155,13 +1155,18 @@ export function DashboardPage({
             <Card className="p-5 lg:col-span-7">
               <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Member Financial Balances</h2>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {t('Member Financial Balances', 'মেম্বারদের আর্থিক ব্যালেন্স')}
+                  </h2>
                   <p className="text-xs text-slate-500">
-                    Net position across deposits, food, household &amp; settlements
+                    {t(
+                      'Net position across deposits, food, household & settlements',
+                      'জমা, খাবার, শেয়ার্ড খরচ ও নিষ্পত্তির সারসংক্ষেপ',
+                    )}
                   </p>
                 </div>
                 <Link to="/settlements" className="text-xs font-semibold text-violet-700 hover:underline">
-                  View settlements →
+                  {t('View settlements →', 'নিষ্পত্তি দেখুন →')}
                 </Link>
               </div>
 
@@ -1171,7 +1176,7 @@ export function DashboardPage({
                 columns={[
                   {
                     key: 'name',
-                    header: 'Member',
+                    header: t('Member', 'মেম্বার'),
                     render: (m) => {
                       const memberObj = memberById.get(m.memberId);
                       return (
@@ -1190,13 +1195,13 @@ export function DashboardPage({
                   },
                   {
                     key: 'dep',
-                    header: 'Deposits',
+                    header: t('Deposits', 'জমা'),
                     align: 'right',
                     render: (m) => <CurrencyText paisa={m.depositsPaisa} />,
                   },
                   {
                     key: 'meals',
-                    header: 'Meals',
+                    header: t('Meals', 'মিল'),
                     align: 'right',
                     render: (m) => (
                       <span className="font-mono-num text-xs font-medium text-slate-700">
@@ -1206,7 +1211,7 @@ export function DashboardPage({
                   },
                   {
                     key: 'cost',
-                    header: 'Cost',
+                    header: t('Cost', 'খরচ'),
                     align: 'right',
                     render: (m) => (
                       <div>
@@ -1221,13 +1226,13 @@ export function DashboardPage({
                   },
                   {
                     key: 'net',
-                    header: 'Net Balance',
+                    header: t('Net Balance', 'নিট ব্যালেন্স'),
                     align: 'right',
                     render: (m) => <CurrencyText paisa={m.netBalancePaisa} colorSemantic />,
                   },
                   {
                     key: 'status',
-                    header: 'Status',
+                    header: t('Status', 'অবস্থা'),
                     render: (m) => settlementBadge(m.settlementStatus),
                   },
                 ]}
