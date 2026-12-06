@@ -461,7 +461,7 @@ export function DashboardPage({
       });
     }
 
-    return list.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+    return list.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
   }, [data, members]);
 
   return (
@@ -1089,7 +1089,7 @@ export function DashboardPage({
                   description="Deposits, expenses, reimbursements, and settlements appear here automatically."
                 />
               ) : (
-                <div className="space-y-2.5">
+                <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
                   {recentTransactions.map((tx) => (
                     <div
                       key={tx.id}
