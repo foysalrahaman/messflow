@@ -5,18 +5,20 @@ import {
   Edit3,
   History,
   Reply,
+  Search,
   Send,
   Smile,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, MemberAvatar, Modal } from '@/components/ui/Primitives';
+import { Button, ConfirmDialog, MemberAvatar, Modal } from '@/components/ui/Primitives';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import type { ChatMessage, Member, MessSettings } from '@/types/domain';
 
-const QUICK_EMOJIS = ['👍', '❤️', '😂', '🙏', '🔥'];
+const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
 
 interface GroupMessengerProps {
   members: Member[];
@@ -39,9 +41,16 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
   const [historyMsg, setHistoryMsg] = useState<ChatMessage | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChatMessage | null>(null);
   const [reactionPickerId, setReactionPickerId] = useState<string | null>(null);
+  const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [boxHeight, setBoxHeight] = useState<number | null>(null);
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const activeMembers = useMemo(() => members.filter((m) => m.is_active), [members]);
 
   const memberMap = useMemo(() => {
     const map = new Map<string, Member>();
@@ -52,6 +61,21 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
   const editWindowMinutes = settings.message_edit_window_minutes ?? 5;
   const isPrivileged =
     currentMember?.role === 'admin' || currentMember?.role === 'manager';
+
+  // Fit chat box cleanly into remaining viewport height on any window size
+  useEffect(() => {
+    const updateHeight = () => {
+      if (!containerRef.current || typeof window === 'undefined') return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const isMobile = window.innerWidth < 1024;
+      const bottomReserve = isMobile ? 76 : 20;
+      const available = Math.floor(window.innerHeight - rect.top - bottomReserve);
+      setBoxHeight(Math.max(320, available));
+    };
+    updateHeight();
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [searchOpen, replyTo]);
 
   const loadMessages = useCallback(async () => {
     try {
@@ -134,6 +158,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     if (!currentMember || !composerText.trim() || sending) return;
     setSending(true);
     setError(null);
+    setComposerEmojiOpen(false);
     try {
       const sent = await repository.sendChatMessage(
         { body: composerText, reply_to_id: replyTo?.id ?? null },
@@ -153,8 +178,15 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     }
   };
 
+  const handleComposerChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setComposerText(e.target.value);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 112)}px`;
+    }
+  };
+
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter creates a newline; Ctrl+Enter or Cmd+Enter sends
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void handleSend();
@@ -202,37 +234,101 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     }
   };
 
-  const formatTime = (iso: string) => {
+  const formatDividerTime = (iso: string) => {
     try {
-      return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const d = new Date(iso);
+      const today = new Date();
+      const sameDay =
+        d.getFullYear() === today.getFullYear() &&
+        d.getMonth() === today.getMonth() &&
+        d.getDate() === today.getDate();
+      const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return sameDay
+        ? time
+        : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ${time}`;
     } catch {
       return '';
     }
   };
 
+  const visibleMessages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return messages;
+    return messages.filter((m) => {
+      if (m.is_deleted) return false;
+      const senderName = memberMap.get(m.sender_id)?.display_name?.toLowerCase() ?? '';
+      return m.body.toLowerCase().includes(q) || senderName.includes(q);
+    });
+  }, [messages, searchQuery, memberMap]);
+
   return (
-    <div className="flex flex-col h-[calc(100vh-14rem)] min-h-[420px] max-h-[760px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-      {/* Header info */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {t('Mess Group Chat', 'মেস গ্রুপ চ্যাট')}
-          </span>
-          <Badge tone="slate">
-            {members.filter((m) => m.is_active).length} {t('members', 'সদস্য')}
-          </Badge>
+    <div
+      ref={containerRef}
+      style={boxHeight ? { height: `${boxHeight}px` } : undefined}
+      className="flex flex-col h-[calc(100dvh-15rem)] min-h-[320px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111520] shadow-sm overflow-hidden"
+    >
+      {/* Messenger-style Compact Header (No Call Icons) */}
+      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#141926] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#762BFF] to-indigo-600 text-white shadow-xs shrink-0">
+            <Users className="h-4 w-4" />
+            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#141926] bg-emerald-500" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {settings.mess_name || 'MESSFLOW'} · {t('Group Chat', 'গ্রুপ চ্যাট')}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {activeMembers.length} {t('active members', 'সক্রিয় সদস্য')} ·{' '}
+              {t(`${editWindowMinutes}m edit`, `${editWindowMinutes} মি. এডিট`)}
+            </div>
+          </div>
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
-          {t(
-            `Enter = new line · Ctrl/Cmd+Enter = send · ${editWindowMinutes}m edit window`,
-            `Enter = নতুন লাইন · Ctrl/Cmd+Enter = পাঠান · ${editWindowMinutes} মি. এডিট সময়`,
-          )}
-        </span>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v);
+              setSearchQuery('');
+            }}
+            className={`p-2 rounded-full transition-colors ${
+              searchOpen
+                ? 'bg-violet-100 text-[#762BFF] dark:bg-violet-950/60 dark:text-violet-300'
+                : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+            }`}
+            title={t('Search messages', 'মেসেজ খুঁজুন')}
+          >
+            <Search className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
+      {/* Optional Inline Search Bar */}
+      {searchOpen && (
+        <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-[#161B29] flex items-center gap-2 shrink-0">
+          <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('Search conversation...', 'চ্যাটে খুঁজুন...')}
+            className="flex-1 bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {error && (
-        <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between">
+        <div className="px-4 py-1.5 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between shrink-0">
           <span>{error}</span>
           <button type="button" onClick={() => setError(null)} className="ml-2">
             <X className="h-3.5 w-3.5" />
@@ -240,236 +336,360 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
         </div>
       )}
 
-      {/* Message stream */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 space-y-3">
+      {/* Messenger Stream */}
+      <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 bg-gradient-to-b from-slate-50/70 to-white dark:from-[#0C101A] dark:to-[#111520]">
         {loading ? (
           <p className="text-sm text-slate-500 text-center py-8">
             {t('Loading messages...', 'মেসেজ লোড হচ্ছে...')}
           </p>
-        ) : messages.length === 0 ? (
-          <div className="text-center py-12 text-slate-500 dark:text-slate-400 text-sm">
-            {t(
-              'No messages yet. Start the conversation with your messmates!',
-              'এখনো কোনো মেসেজ নেই। মেসের সবার সাথে কথা বলা শুরু করুন!',
-            )}
+        ) : visibleMessages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full text-center text-slate-500 dark:text-slate-400 text-sm py-8">
+            <div className="h-12 w-12 rounded-full bg-violet-100 dark:bg-violet-950/50 text-[#762BFF] flex items-center justify-center mb-2">
+              <Users className="h-6 w-6" />
+            </div>
+            <p className="font-medium text-slate-700 dark:text-slate-300">
+              {searchQuery
+                ? t('No matching messages', 'কোনো মিল পাওয়া যায়নি')
+                : t('Start chatting with your messmates!', 'মেসের সবার সাথে কথা বলা শুরু করুন!')}
+            </p>
           </div>
         ) : (
-          messages.map((msg) => {
-            const sender = memberMap.get(msg.sender_id);
-            const isOwn = currentMember?.id === msg.sender_id;
-            const canDelete = isOwn || isPrivileged;
-            const canEdit = canEditMessage(msg);
-            const quoted = msg.reply_to_id
-              ? messages.find((m) => m.id === msg.reply_to_id)
-              : undefined;
-            const quotedSender = quoted ? memberMap.get(quoted.sender_id) : undefined;
-            const readersCount = (msg.read_by_member_ids ?? []).filter(
-              (id) => id !== msg.sender_id,
-            ).length;
+          <div className="space-y-1">
+            {visibleMessages.map((msg, index) => {
+              const prev = index > 0 ? visibleMessages[index - 1] : null;
+              const next = index < visibleMessages.length - 1 ? visibleMessages[index + 1] : null;
 
-            // Group reactions by emoji
-            const reactionGroups = new Map<string, string[]>();
-            for (const r of msg.reactions ?? []) {
-              const arr = reactionGroups.get(r.emoji) ?? [];
-              arr.push(r.member_id);
-              reactionGroups.set(r.emoji, arr);
-            }
+              const timeGapMs = prev
+                ? new Date(msg.created_at).getTime() - new Date(prev.created_at).getTime()
+                : Infinity;
+              const showTimeDivider = !prev || timeGapMs > 15 * 60_000;
 
-            return (
-              <div
-                key={msg.id}
-                className={`flex gap-2.5 ${isOwn ? 'justify-end' : 'justify-start'}`}
-              >
-                {!isOwn && (
-                  <div className="shrink-0 mt-1">
-                    <MemberAvatar
-                      member={{
-                        display_name: sender?.display_name ?? '?',
-                        avatar_url: sender?.avatar_url,
-                      }}
-                      size="sm"
-                    />
-                  </div>
-                )}
+              const isFirstInGroup =
+                !prev || showTimeDivider || prev.sender_id !== msg.sender_id;
+              const isLastInGroup =
+                !next ||
+                new Date(next.created_at).getTime() - new Date(msg.created_at).getTime() >
+                  15 * 60_000 ||
+                next.sender_id !== msg.sender_id;
 
-                <div className={`max-w-[85%] sm:max-w-[72%] flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
-                  {!isOwn && (
-                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-0.5 px-1">
-                      {sender?.display_name ?? t('Former Member', 'প্রাক্তন সদস্য')}
-                    </span>
+              const sender = memberMap.get(msg.sender_id);
+              const isOwn = currentMember?.id === msg.sender_id;
+              const canDelete = isOwn || isPrivileged;
+              const canEdit = canEditMessage(msg);
+              const quoted = msg.reply_to_id
+                ? messages.find((m) => m.id === msg.reply_to_id)
+                : undefined;
+              const quotedSender = quoted ? memberMap.get(quoted.sender_id) : undefined;
+              const readersCount = (msg.read_by_member_ids ?? []).filter(
+                (id) => id !== msg.sender_id,
+              ).length;
+
+              const reactionGroups = new Map<string, string[]>();
+              for (const r of msg.reactions ?? []) {
+                const arr = reactionGroups.get(r.emoji) ?? [];
+                arr.push(r.member_id);
+                reactionGroups.set(r.emoji, arr);
+              }
+
+              return (
+                <React.Fragment key={msg.id}>
+                  {showTimeDivider && (
+                    <div className="py-2.5 text-center">
+                      <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        {formatDividerTime(msg.created_at)}
+                      </span>
+                    </div>
                   )}
 
                   <div
-                    className={`group relative rounded-2xl px-3.5 py-2 text-sm shadow-sm ${
-                      msg.is_deleted
-                        ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 italic border border-slate-200 dark:border-slate-700'
-                        : isOwn
-                          ? 'bg-[#762BFF] text-white rounded-br-sm'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-bl-sm'
-                    }`}
+                    className={`group flex items-end gap-2 ${isOwn ? 'justify-end' : 'justify-start'} ${
+                      isFirstInGroup ? 'mt-2.5' : 'mt-0.5'
+                    } ${reactionGroups.size > 0 ? 'mb-3' : ''}`}
                   >
-                    {quoted && !msg.is_deleted && (
-                      <div
-                        className={`mb-1.5 rounded-lg px-2.5 py-1 text-xs border-l-2 ${
-                          isOwn
-                            ? 'bg-violet-800/70 border-white/60 text-white/90'
-                            : 'bg-slate-200/70 dark:bg-slate-700/60 border-violet-500 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        <div className="font-semibold">
-                          {quotedSender?.display_name ?? t('Member', 'সদস্য')}
-                        </div>
-                        <div className="line-clamp-2">
-                          {quoted.is_deleted
-                            ? t('[Message deleted]', '[মেসেজ মুছে ফেলা হয়েছে]')
-                            : quoted.body}
+                    {/* Left Avatar for others (only on last bubble in group) */}
+                    {!isOwn && (
+                      <div className="w-7 shrink-0">
+                        {isLastInGroup && (
+                          <MemberAvatar
+                            member={{
+                              display_name: sender?.display_name ?? '?',
+                              avatar_url: sender?.avatar_url,
+                            }}
+                            size="xs"
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    {/* Inline Hover Actions for Own Messages (left of bubble) */}
+                    {isOwn && !msg.is_deleted && (
+                      <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 pb-1">
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(msg)}
+                            className="p-1 hover:text-rose-500 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={t('Delete', 'ডিলিট')}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMsg(msg);
+                              setEditDraft(msg.body);
+                            }}
+                            className="p-1 hover:text-[#762BFF] rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={t('Edit', 'এডিট')}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setReplyTo(msg)}
+                          className="p-1 hover:text-[#762BFF] rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                          title={t('Reply', 'উত্তর দিন')}
+                        >
+                          <Reply className="h-3.5 w-3.5" />
+                        </button>
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReactionPickerId((p) => (p === msg.id ? null : msg.id))
+                            }
+                            className="p-1 hover:text-[#762BFF] rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={t('React', 'রিঅ্যাক্ট')}
+                          >
+                            <Smile className="h-3.5 w-3.5" />
+                          </button>
+                          {reactionPickerId === msg.id && (
+                            <div className="absolute bottom-7 right-0 z-30 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 shadow-lg">
+                              {QUICK_EMOJIS.map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => void handleToggleReaction(msg.id, em)}
+                                  className="hover:scale-125 transition-transform text-sm px-0.5"
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
 
-                    {msg.is_deleted ? (
-                      <span>{t('This message was deleted', 'এই মেসেজটি মুছে ফেলা হয়েছে')}</span>
-                    ) : (
-                      <div className="whitespace-pre-wrap break-words leading-relaxed">
-                        {msg.body}
-                      </div>
-                    )}
-
+                    {/* Bubble Column */}
                     <div
-                      className={`mt-1 flex items-center gap-1.5 text-[10px] ${
-                        isOwn ? 'text-white/75 justify-end' : 'text-slate-500 dark:text-slate-400'
+                      className={`relative max-w-[78%] sm:max-w-[62%] flex flex-col ${
+                        isOwn ? 'items-end' : 'items-start'
                       }`}
                     >
-                      <span>{formatTime(msg.created_at)}</span>
-                      {msg.is_edited && !msg.is_deleted && (
-                        <button
-                          type="button"
-                          onClick={() => setHistoryMsg(msg)}
-                          className="underline decoration-dotted hover:opacity-100 inline-flex items-center gap-0.5"
-                          title={t('View edit history', 'এডিট ইতিহাস দেখুন')}
-                        >
-                          <History className="h-2.5 w-2.5" />
-                          {t('(edited)', '(সম্পাদিত)')}
-                        </button>
-                      )}
-                      {isOwn && !msg.is_deleted && (
-                        <span
-                          title={t(
-                            `Seen by ${readersCount} member(s)`,
-                            `${readersCount} জন দেখেছেন`,
-                          )}
-                        >
-                          {readersCount > 0 ? (
-                            <CheckCheck className="h-3 w-3 inline" />
-                          ) : (
-                            <Check className="h-3 w-3 inline" />
-                          )}
+                      {!isOwn && isFirstInGroup && (
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5 px-2.5">
+                          {sender?.display_name ?? t('Former Member', 'প্রাক্তন সদস্য')}
                         </span>
                       )}
-                    </div>
-                  </div>
 
-                  {/* Reactions row */}
-                  {reactionGroups.size > 0 && !msg.is_deleted && (
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {Array.from(reactionGroups.entries()).map(([emoji, userIds]) => {
-                        const reacted = currentMember
-                          ? userIds.includes(currentMember.id)
-                          : false;
-                        return (
+                      {quoted && !msg.is_deleted && (
+                        <div
+                          className={`mb-1 rounded-2xl px-3 py-1.5 text-[11px] max-w-full ${
+                            isOwn
+                              ? 'bg-violet-100/80 dark:bg-violet-950/50 text-slate-700 dark:text-slate-300'
+                              : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <div className="font-semibold text-[10px] opacity-80">
+                            ↩ {quotedSender?.display_name ?? t('Member', 'সদস্য')}
+                          </div>
+                          <div className="line-clamp-1">
+                            {quoted.is_deleted
+                              ? t('[Message deleted]', '[মেসেজ মুছে ফেলা হয়েছে]')
+                              : quoted.body}
+                          </div>
+                        </div>
+                      )}
+
+                      <div
+                        className={`relative px-3.5 py-2 text-[13.5px] leading-snug shadow-xs ${
+                          msg.is_deleted
+                            ? 'rounded-2xl bg-slate-100 dark:bg-slate-800/60 text-slate-400 italic border border-slate-200 dark:border-slate-700'
+                            : isOwn
+                              ? 'rounded-2xl rounded-br-md bg-gradient-to-br from-[#762BFF] to-[#6219E8] text-white'
+                              : 'rounded-2xl rounded-bl-md bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                        }`}
+                      >
+                        {msg.is_deleted ? (
+                          <span>
+                            {t('This message was deleted', 'এই মেসেজটি মুছে ফেলা হয়েছে')}
+                          </span>
+                        ) : (
+                          <div className="whitespace-pre-wrap break-words">{msg.body}</div>
+                        )}
+
+                        {msg.is_edited && !msg.is_deleted && (
                           <button
-                            key={emoji}
                             type="button"
-                            onClick={() => void handleToggleReaction(msg.id, emoji)}
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs border transition-colors ${
-                              reacted
-                                ? 'bg-violet-50 dark:bg-violet-950/60 border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300'
-                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            onClick={() => setHistoryMsg(msg)}
+                            className={`mt-0.5 text-[10px] underline decoration-dotted inline-flex items-center gap-0.5 ${
+                              isOwn ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
-                            <span>{emoji}</span>
-                            <span>{userIds.length}</span>
+                            <History className="h-2.5 w-2.5" />
+                            {t('edited', 'সম্পাদিত')}
                           </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                        )}
 
-                  {/* Message actions */}
-                  {!msg.is_deleted && (
-                    <div className="flex items-center gap-1 mt-0.5 text-slate-400">
-                      <button
-                        type="button"
-                        onClick={() => setReplyTo(msg)}
-                        className="p-1 hover:text-violet-600 dark:hover:text-violet-400 rounded"
-                        title={t('Reply', 'উত্তর দিন')}
-                      >
-                        <Reply className="h-3.5 w-3.5" />
-                      </button>
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReactionPickerId((prev) => (prev === msg.id ? null : msg.id))
-                          }
-                          className="p-1 hover:text-violet-600 dark:hover:text-violet-400 rounded"
-                          title={t('React', 'রিঅ্যাক্ট করুন')}
-                        >
-                          <Smile className="h-3.5 w-3.5" />
-                        </button>
-                        {reactionPickerId === msg.id && (
-                          <div className="absolute bottom-7 left-0 z-20 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 shadow-lg">
-                            {QUICK_EMOJIS.map((em) => (
-                              <button
-                                key={em}
-                                type="button"
-                                onClick={() => void handleToggleReaction(msg.id, em)}
-                                className="hover:scale-125 transition-transform text-sm px-0.5"
-                              >
-                                {em}
-                              </button>
-                            ))}
+                        {/* Tucked Reaction Pill */}
+                        {reactionGroups.size > 0 && !msg.is_deleted && (
+                          <div
+                            className={`absolute -bottom-3 flex items-center gap-0.5 ${
+                              isOwn ? 'right-2' : 'left-2'
+                            }`}
+                          >
+                            {Array.from(reactionGroups.entries()).map(([emoji, userIds]) => {
+                              const reacted = currentMember
+                                ? userIds.includes(currentMember.id)
+                                : false;
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() => void handleToggleReaction(msg.id, emoji)}
+                                  className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] border shadow-xs ${
+                                    reacted
+                                      ? 'bg-violet-50 dark:bg-violet-950 border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-200'
+                                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                  }`}
+                                >
+                                  <span>{emoji}</span>
+                                  {userIds.length > 1 && <span>{userIds.length}</span>}
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingMsg(msg);
-                            setEditDraft(msg.body);
-                          }}
-                          className="p-1 hover:text-violet-600 dark:hover:text-violet-400 rounded"
-                          title={t('Edit', 'এডিট')}
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(msg)}
-                          className="p-1 hover:text-rose-600 dark:hover:text-rose-400 rounded"
-                          title={t('Delete', 'ডিলিট')}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+
+                      {/* Mobile quick action row (tap-friendly on small screens) */}
+                      {!msg.is_deleted && (
+                        <div className="flex sm:hidden items-center gap-2 mt-1 text-slate-400 text-[11px]">
+                          <button type="button" onClick={() => setReplyTo(msg)}>
+                            <Reply className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReactionPickerId((p) => (p === msg.id ? null : msg.id))
+                            }
+                          >
+                            <Smile className="h-3 w-3" />
+                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingMsg(msg);
+                                setEditDraft(msg.body);
+                              }}
+                            >
+                              <Edit3 className="h-3 w-3" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button type="button" onClick={() => setDeleteTarget(msg)}>
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-              </div>
-            );
-          })
+
+                    {/* Inline Hover Actions for Others' Messages (right of bubble) */}
+                    {!isOwn && !msg.is_deleted && (
+                      <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 pb-1">
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReactionPickerId((p) => (p === msg.id ? null : msg.id))
+                            }
+                            className="p-1 hover:text-[#762BFF] rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={t('React', 'রিঅ্যাক্ট')}
+                          >
+                            <Smile className="h-3.5 w-3.5" />
+                          </button>
+                          {reactionPickerId === msg.id && (
+                            <div className="absolute bottom-7 left-0 z-30 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 shadow-lg">
+                              {QUICK_EMOJIS.map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => void handleToggleReaction(msg.id, em)}
+                                  className="hover:scale-125 transition-transform text-sm px-0.5"
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setReplyTo(msg)}
+                          className="p-1 hover:text-[#762BFF] rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                          title={t('Reply', 'উত্তর দিন')}
+                        >
+                          <Reply className="h-3.5 w-3.5" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(msg)}
+                            className="p-1 hover:text-rose-500 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={t('Delete', 'ডিলিট')}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Read check on own latest message */}
+                    {isOwn && isLastInGroup && !msg.is_deleted && (
+                      <span
+                        className="text-[10px] text-slate-400 pb-1 shrink-0"
+                        title={t(
+                          `Seen by ${readersCount} member(s)`,
+                          `${readersCount} জন দেখেছেন`,
+                        )}
+                      >
+                        {readersCount > 0 ? (
+                          <CheckCheck className="h-3 w-3 text-[#762BFF]" />
+                        ) : (
+                          <Check className="h-3 w-3" />
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+            <div ref={bottomRef} />
+          </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {/* Reply preview bar */}
       {replyTo && (
-        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+        <div className="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs shrink-0">
           <div className="min-w-0">
-            <span className="font-semibold text-violet-600 dark:text-violet-400">
+            <span className="font-semibold text-[#762BFF] dark:text-violet-400">
               {t('Replying to', 'উত্তর দিচ্ছেন')}{' '}
               {memberMap.get(replyTo.sender_id)?.display_name ?? t('Member', 'সদস্য')}:
             </span>{' '}
@@ -485,30 +705,60 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
         </div>
       )}
 
-      {/* Multiline Composer (Enter = newline, Ctrl/Cmd+Enter = send, Send button) */}
-      <div className="p-2.5 sm:p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-end gap-2">
+      {/* Messenger-style Sleek Pill Composer */}
+      <div className="px-3 py-2 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#141926] flex items-end gap-2 shrink-0 relative">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setComposerEmojiOpen((v) => !v)}
+            className="p-2 rounded-full text-[#762BFF] hover:bg-violet-50 dark:hover:bg-slate-800 transition-colors"
+            title={t('Insert emoji', 'ইমোজি যোগ করুন')}
+          >
+            <Smile className="h-5 w-5" />
+          </button>
+          {composerEmojiOpen && (
+            <div className="absolute bottom-11 left-0 z-30 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 shadow-lg">
+              {QUICK_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => {
+                    setComposerText((prev) => `${prev}${em}`);
+                    setComposerEmojiOpen(false);
+                    textareaRef.current?.focus();
+                  }}
+                  className="hover:scale-125 transition-transform text-base px-0.5"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <textarea
           ref={textareaRef}
-          rows={2}
+          rows={1}
           value={composerText}
-          onChange={(e) => setComposerText(e.target.value)}
+          onChange={handleComposerChange}
           onKeyDown={handleComposerKeyDown}
           placeholder={t(
-            'Write a message... (Enter for new line, Ctrl+Enter to send)',
+            'Write a message... (Enter = new line, Ctrl+Enter = send)',
             'মেসেজ লিখুন... (Enter = নতুন লাইন, Ctrl+Enter = পাঠান)',
           )}
-          className="flex-1 resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 max-h-32"
+          className="flex-1 resize-none rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/90 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 max-h-28 leading-5"
         />
-        <Button
+
+        <button
           type="button"
           onClick={() => void handleSend()}
           disabled={sending || !composerText.trim()}
-          className="shrink-0 h-10 px-4"
           aria-label={t('Send message', 'মেসেজ পাঠান')}
+          className="shrink-0 inline-flex h-9 w-9 sm:w-auto sm:px-3.5 items-center justify-center gap-1.5 rounded-full bg-[#762BFF] text-white text-xs font-semibold shadow-xs transition-all hover:bg-[#6219E8] disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Send className="h-4 w-4" />
           <span className="hidden sm:inline">{t('Send', 'পাঠান')}</span>
-        </Button>
+        </button>
       </div>
 
       {/* Edit Message Modal */}

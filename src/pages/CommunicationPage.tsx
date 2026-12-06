@@ -81,14 +81,16 @@ export function CommunicationPage({
   };
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={t('Communication Center', 'যোগাযোগ কেন্দ্র')}
-        subtitle={t(
-          'Group chat, official announcements, mess polls, and automated alerts.',
-          'গ্রুপ চ্যাট, অফিসিয়াল ঘোষণা, পোল ভোটিং এবং স্বয়ংক্রিয় নোটিফিকেশন।',
-        )}
-      />
+    <div className="space-y-2.5">
+      {activeTab !== 'messages' && (
+        <PageHeader
+          title={t('Communication Center', 'যোগাযোগ কেন্দ্র')}
+          subtitle={t(
+            'Group chat, official announcements, mess polls, and automated alerts.',
+            'গ্রুপ চ্যাট, অফিসিয়াল ঘোষণা, পোল ভোটিং এবং স্বয়ংক্রিয় নোটিফিকেশন।',
+          )}
+        />
+      )}
 
       <Tabs<CommTab>
         value={activeTab}
