@@ -478,100 +478,96 @@ export function AppShell({
             className="fixed inset-0 bg-slate-900/45"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="relative flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
-            <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-              <span className="text-sm font-bold text-slate-900">MESSFLOW Menu</span>
+          <div className="relative mt-auto flex max-h-[84vh] w-full flex-col rounded-t-3xl border-t border-slate-200/80 bg-white shadow-2xl">
+            <div className="flex flex-col items-center pt-2.5 pb-1">
+              <span className="h-1 w-10 rounded-full bg-slate-300" />
+            </div>
+            <div className="flex items-center justify-between border-b border-slate-200/70 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <img src="/logo.png" alt="MESSFLOW" className="h-6 w-6 rounded-md object-contain" />
+                <span className="text-sm font-bold text-slate-900">
+                  {t('All Features', 'সব মেনু')}
+                </span>
+              </div>
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileNavOpen(false)}
-                className="min-h-10 min-w-10 rounded-md p-2 text-slate-500 hover:bg-slate-100"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
             {currentMember && (
-              <div className="border-b border-slate-200/70 p-3">
-                <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      {currentMember.avatar_url ? (
-                        <img
-                          src={currentMember.avatar_url}
-                          alt={currentMember.display_name}
-                          className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
-                          {currentMember.display_name.slice(0, 1).toUpperCase()}
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <span className="block truncate text-xs font-bold text-slate-800">
-                          {currentMember.display_name}
-                        </span>
-                        <span className="block truncate text-[10px] text-slate-500">
-                          {currentMember.room_number || currentMember.email || 'Mess Member'}
-                        </span>
+              <div className="border-b border-slate-200/70 px-4 py-3">
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {currentMember.avatar_url ? (
+                      <img
+                        src={currentMember.avatar_url}
+                        alt={currentMember.display_name}
+                        className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
+                      />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+                        {currentMember.display_name.slice(0, 1).toUpperCase()}
                       </div>
+                    )}
+                    <div className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-slate-800">
+                        {currentMember.display_name}
+                      </span>
+                      <span className="block truncate text-[10px] text-slate-500">
+                        {currentMember.room_number || currentMember.email || 'Mess Member'}
+                      </span>
                     </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <Badge tone={currentMember.role === 'admin' ? 'indigo' : 'slate'}>
                       {currentMember.role}
                     </Badge>
-                  </div>
-
-                  {isDemoMode && members.length > 0 && (
-                    <div className="mt-2">
-                      <label htmlFor="mobile-demo-actor-select" className="block text-[10px] text-slate-500">
-                        Preview Role
-                      </label>
-                      <select
-                        id="mobile-demo-actor-select"
-                        value={currentMember.id}
-                        onChange={(e) => void switchDemoMember(e.target.value)}
-                        className="mt-0.5 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
-                      >
-                        {members.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.display_name} ({m.role})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="mt-2 flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="flex-1 justify-start text-slate-600"
-                      onClick={() => {
-                        setMobileNavOpen(false);
-                        openProfileModal();
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      My Profile
-                    </Button>
                     {!isDemoMode && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-slate-600"
+                      <button
+                        type="button"
                         onClick={() => {
                           setMobileNavOpen(false);
                           void signOut();
                         }}
+                        aria-label="Sign out"
+                        title={t('Sign out', 'লগআউট')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
                       >
-                        <LogOut className="h-3.5 w-3.5" />
-                        Sign out
-                      </Button>
+                        <LogOut className="h-3 w-3" />
+                        {t('Sign out', 'লগআউট')}
+                      </button>
                     )}
                   </div>
                 </div>
+                {isDemoMode && members.length > 0 && (
+                  <div className="mt-2">
+                    <select
+                      id="mobile-demo-actor-select"
+                      aria-label="Preview Role"
+                      value={currentMember.id}
+                      onChange={(e) => void switchDemoMember(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                    >
+                      {members.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name} ({m.role})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
-            <nav className="flex-1 space-y-1 overflow-y-auto p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" aria-label="Mobile menu">
+
+            <nav
+              className="grid flex-1 grid-cols-3 gap-2 overflow-y-auto p-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+              aria-label="Mobile menu"
+            >
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -581,15 +577,19 @@ export function AppShell({
                     onClick={() => setMobileNavOpen(false)}
                     className={({ isActive }) =>
                       cn(
-                        'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
+                        'flex flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-center transition-all active:scale-95',
                         isActive
-                          ? 'bg-violet-100/80 font-semibold text-violet-800'
-                          : 'text-slate-600 hover:bg-slate-100',
+                          ? 'border-violet-300 bg-violet-100/80 text-violet-800 shadow-2xs'
+                          : 'border-slate-200/70 bg-slate-50/70 text-slate-700 hover:bg-slate-100',
                       )
                     }
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-2xs ring-1 ring-slate-200/70">
+                      <Icon className="h-4 w-4 text-[#762BFF]" />
+                    </div>
+                    <span className="line-clamp-1 text-[11px] font-semibold">
+                      {lang === 'bn' ? item.bnLabel : item.label}
+                    </span>
                   </NavLink>
                 );
               })}
@@ -776,15 +776,15 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 p-3.5 pb-24 sm:p-4 lg:p-6 lg:pb-8 print:max-w-none print:p-0 print:pb-0">
           {upcomingBills.length > 0 && !dismissedBillBanner && (
-            <div className="relative mb-5 flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#DFCFFF] bg-gradient-to-br from-[#F3EAFF] to-[#E9DAFF] px-4 py-3 text-[#17213A] shadow-xs print:hidden">
+            <div className="relative mb-4 flex items-start justify-between gap-2.5 overflow-hidden rounded-2xl border border-[#DFCFFF] bg-gradient-to-br from-[#F3EAFF] to-[#E9DAFF] px-3 py-2.5 text-[#17213A] shadow-xs sm:mb-5 sm:items-center sm:px-4 sm:py-3 print:hidden">
               <div className="pointer-events-none absolute -right-5 -bottom-6 h-24 w-24 rounded-full bg-[#D7BDFD]/45" />
-              <div className="relative flex flex-wrap items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-lg shadow-2xs ring-1 ring-[#E2D4FC]">
+              <div className="relative flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-base shadow-2xs ring-1 ring-[#E2D4FC] sm:h-10 sm:w-10 sm:text-lg">
                   {upcomingBills.some((b) => b.due_day === todayDay) ? '🚨' : '⏰'}
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#762BFF]">
-                    Bill Due Alert:
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#762BFF] sm:text-xs">
+                    {t('Bill Due:', 'বিল বাকি:')}
                   </span>
                   {upcomingBills.map((b) => {
                     const splitCount = Math.max(1, members.length);
@@ -795,13 +795,13 @@ export function AppShell({
                     return (
                       <span
                         key={b.id}
-                        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-[#17213A] shadow-2xs ring-1 ring-[#E5EAF3]"
+                        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#17213A] shadow-2xs ring-1 ring-[#E5EAF3] sm:px-3 sm:py-1.5 sm:text-xs"
                       >
                         <span>{getBillEmoji(b.title)}</span>
                         <span>{b.title}</span>
                         <span className="font-mono-num text-[#762BFF]">{formatBdt(mySharePaisa)}</span>
                         {splitCount > 1 && (
-                          <span className="text-[10px] font-medium text-slate-400">
+                          <span className="hidden text-[10px] font-medium text-slate-400 sm:inline">
                             (your share of {formatBdt(b.amount_paisa)})
                           </span>
                         )}
@@ -822,10 +822,11 @@ export function AppShell({
               </div>
               <button
                 type="button"
+                aria-label="Dismiss bill alert"
                 onClick={() => setDismissedBillBanner(true)}
-                className="relative rounded-xl bg-white/90 px-3 py-1.5 text-xs font-bold text-[#71819F] ring-1 ring-[#E5EAF3] transition-colors hover:bg-white hover:text-[#17213A]"
+                className="relative shrink-0 rounded-xl bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[#71819F] ring-1 ring-[#E5EAF3] transition-colors hover:bg-white hover:text-[#17213A] sm:px-3 sm:py-1.5 sm:text-xs"
               >
-                Dismiss
+                {t('Dismiss', 'বন্ধ')}
               </button>
             </div>
           )}
@@ -1118,13 +1119,13 @@ export function AppShell({
       {/* Mobile Bottom One-Handed Quick Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
       >
         {[
-          { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
-          { to: '/meals', label: 'Meals', icon: CalendarDays },
-          { to: '/expenses', label: 'Expenses', icon: Receipt },
-          { to: '/fund', label: 'Fund', icon: Landmark },
+          { to: '/dashboard', label: t('Home', 'হোম'), icon: LayoutDashboard },
+          { to: '/meals', label: t('Meals', 'মিল'), icon: CalendarDays },
+          { to: '/expenses', label: t('Expenses', 'খরচ'), icon: Receipt },
+          { to: '/fund', label: t('Fund', 'ফান্ড'), icon: Landmark },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -1133,23 +1134,33 @@ export function AppShell({
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
-                  isActive ? 'text-violet-700 font-semibold' : 'text-slate-500',
+                  'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+                  isActive ? 'font-bold text-[#762BFF]' : 'text-slate-500',
                 )
               }
             >
-              <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span className="absolute top-0 h-0.5 w-8 rounded-b-full bg-[#762BFF]" />
+                  )}
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </>
+              )}
             </NavLink>
           );
         })}
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500"
+          className={cn(
+            'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+            mobileNavOpen ? 'font-bold text-[#762BFF]' : 'text-slate-500',
+          )}
         >
           <Menu className="h-4 w-4" />
-          <span>Menu</span>
+          <span>{t('Menu', 'মেনু')}</span>
         </button>
       </nav>
 
@@ -1315,12 +1326,38 @@ export function AppShell({
             </div>
           )}
 
+          {currentMember && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <Link
+                to="/my-account"
+                onClick={() => setProfileOpen(false)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#762BFF] hover:underline"
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                {t('View My Account Statement →', 'আমার হিসাব দেখুন →')}
+              </Link>
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    void signOut();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  {t('Sign out', 'লগআউট')}
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
             <Button type="button" variant="secondary" onClick={() => setProfileOpen(false)}>
-              Cancel
+              {t('Cancel', 'বাতিল')}
             </Button>
             <Button type="submit" loading={profSaving}>
-              Save Profile
+              {t('Save Profile', 'সেভ করুন')}
             </Button>
           </div>
         </form>
