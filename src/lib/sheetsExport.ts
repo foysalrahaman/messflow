@@ -117,7 +117,13 @@ export function buildStructuredSheetExport(
         d.payment_method,
         d.reference_code ?? '',
         d.reference_note ?? '',
-        d.is_reversed ? 'Reversed' : 'Posted',
+        d.is_reversed
+          ? 'Reversed'
+          : (d.approval_status ?? 'approved') === 'pending'
+            ? 'Pending Approval'
+            : d.approval_status === 'rejected'
+              ? 'Rejected'
+              : 'Posted',
         formatBdt(d.amount_paisa),
       ]),
   ];

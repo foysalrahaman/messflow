@@ -163,6 +163,15 @@ async function styleSyncedTabs(
       },
     });
 
+    // 1b. Clear stale formatting below the active table rows
+    requests.push({
+      repeatCell: {
+        range: { sheetId, startRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: Math.max(colCount, 15) },
+        cell: {},
+        fields: 'userEnteredFormat',
+      },
+    });
+
     // 2. Base clean body font & padding
     requests.push({
       repeatCell: {
@@ -442,6 +451,26 @@ export default async function handler(
       accessToken,
       body.tabs.map((t) => t.title),
     );
+
+    // Clear all existing cell values in each target tab so deleted/fewer rows never leave duplicates behind
+    const clearRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(body.spreadsheetId)}/values:batchClear`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ranges: body.tabs.map((t) => `'${t.title}'`),
+        }),
+      },
+    );
+
+    if (!clearRes.ok) {
+      const errBody = await clearRes.text();
+      throw new Error(`Sheets API clear failed (${clearRes.status}): ${errBody}`);
+    }
 
     const writeRes = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(body.spreadsheetId)}/values:batchUpdate`,
