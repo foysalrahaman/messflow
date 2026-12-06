@@ -240,6 +240,12 @@ export interface MessRepository {
   updateGuestMeal(input: UpdateGuestMealInput, actorMemberId: string): Promise<GuestMealEntry>;
   voidGuestMeal(guestMealId: string, reason: string, actorMemberId: string): Promise<GuestMealEntry>;
   recordDeposit(input: RecordDepositInput, actorMemberId: string): Promise<Deposit>;
+  approveDeposit(
+    depositId: string,
+    approve: boolean,
+    actorMemberId: string,
+    reason?: string | null,
+  ): Promise<Deposit>;
   correctDeposit(input: CorrectDepositInput, actorMemberId: string): Promise<Deposit>;
   reverseDeposit(depositId: string, reason: string, actorMemberId: string): Promise<Deposit>;
   restoreDeposit(depositId: string, actorMemberId: string): Promise<Deposit>;
@@ -248,7 +254,12 @@ export interface MessRepository {
   reverseOtherIncome(incomeId: string, reason: string, actorMemberId: string): Promise<FundOtherIncome>;
   recordExpense(input: RecordExpenseInput, actorMemberId: string): Promise<Expense>;
   correctExpense(input: CorrectExpenseInput, actorMemberId: string): Promise<Expense>;
-  approveExpense(expenseId: string, approve: boolean, actorMemberId: string): Promise<Expense>;
+  approveExpense(
+    expenseId: string,
+    approve: boolean,
+    actorMemberId: string,
+    reason?: string | null,
+  ): Promise<Expense>;
   reverseExpense(expenseId: string, reason: string, actorMemberId: string): Promise<Expense>;
   restoreExpense(expenseId: string, actorMemberId: string): Promise<Expense>;
   deleteReversedExpense(expenseId: string, actorMemberId: string): Promise<void>;

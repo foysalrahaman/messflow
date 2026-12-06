@@ -27,6 +27,20 @@ export function formatBdt(paisa: number): string {
 }
 
 /**
+ * Compact BDT format for chat & notifications: drops ".00" when exact taka (e.g. 500000 -> "৳5,000").
+ */
+export function formatBdtShort(paisa: number): string {
+  const rounded = Math.trunc(paisa);
+  const sign = rounded < 0 ? '-' : '';
+  const absPaisa = Math.abs(rounded);
+  const whole = Math.floor(absPaisa / 100);
+  const frac = absPaisa % 100;
+  const wholeStr = BDT_INTL.format(whole).split('.')[0];
+  if (frac === 0) return `${sign}৳${wholeStr}`;
+  return `${sign}৳${wholeStr}.${String(frac).padStart(2, '0')}`;
+}
+
+/**
  * Parse a decimal BDT input string (e.g. "1436.50" or "250") strictly into integer paisa
  * using string manipulation (zero floating-point multiplication).
  */

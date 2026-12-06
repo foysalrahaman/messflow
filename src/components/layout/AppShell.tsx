@@ -35,6 +35,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { formatMonthLabel, getCurrentMonthId, shiftMonthId } from '@/lib/calendar';
 import { formatBdt } from '@/lib/money';
+import { getSupabaseClient } from '@/lib/supabase';
 import type { Member } from '@/types/domain';
 import { Badge, Button, FieldLabel, Modal, cn } from '@/components/ui/Primitives';
 import { AvatarCropper } from '@/components/AvatarCropper';
@@ -195,6 +196,53 @@ export function AppShell({
   });
   const commUnreadCount = commUnreadQuery.data?.total ?? 0;
   const unreadChatCount = commUnreadQuery.data?.unreadChat ?? 0;
+
+  useEffect(() => {
+    if (!currentMember || repository.mode !== 'supabase') return;
+    const supabase = getSupabaseClient();
+    const channel = supabase
+      .channel(`messflow-live-sync-${currentMember.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'deposits' },
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['month-data'] });
+          void queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'expenses' },
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['month-data'] });
+          void queryClient.invalidateQueries({ queryKey: ['all-months-summary'] });
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'in_app_notifications' },
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] });
+          void queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] });
+          void queryClient.invalidateQueries({ queryKey: ['in-app-notifications'] });
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'mess_chat_messages' },
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] });
+          void queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] });
+          void queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] });
+          void queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [currentMember, repository.mode, queryClient]);
 
   const openProfileModal = () => {
     if (!currentMember) return;

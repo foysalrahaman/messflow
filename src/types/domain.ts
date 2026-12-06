@@ -102,6 +102,10 @@ export interface Deposit {
   reference_code?: string | null;
   reference_note: string | null;
   supersedes_deposit_id?: string | null;
+  approval_status?: ApprovalStatus;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  rejection_reason?: string | null;
   recorded_by: string;
   is_reversed: boolean;
   reversed_at: string | null;
@@ -127,6 +131,7 @@ export interface Expense {
   approval_status: ApprovalStatus;
   approved_by: string | null;
   approved_at: string | null;
+  rejection_reason?: string | null;
   receipt_path: string | null;
   supersedes_expense_id?: string | null;
   recorded_by: string;
@@ -445,7 +450,11 @@ export type NotificationType =
   | 'announcement'
   | 'poll'
   | 'chat'
-  | 'system';
+  | 'system'
+  | 'deposit_approval'
+  | 'expense_approval'
+  | 'transaction_approved'
+  | 'transaction_rejected';
 
 export interface NotificationPreference {
   member_id: string;

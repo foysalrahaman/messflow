@@ -363,7 +363,13 @@ function ExpenseFormModal({
       }
 
       setIdempotencyKey(crypto.randomUUID());
-      await queryClient.invalidateQueries({ queryKey: ['month-data'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data'] }),
+        queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] }),
+        queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] }),
+      ]);
       onClose();
     } catch (err) {
       setSubmitError(normalizeAppError(err).message);
@@ -634,7 +640,13 @@ function PayReimbursementModal({
         currentMember.id,
       );
       setIdempotencyKey(crypto.randomUUID());
-      await queryClient.invalidateQueries({ queryKey: ['month-data'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data'] }),
+        queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] }),
+        queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] }),
+      ]);
       onClose();
     } catch (err) {
       setSubmitError(normalizeAppError(err).message);
@@ -941,13 +953,19 @@ export function ExpensesPage({
   }, [members]);
 
   const approveMutation = useMutation({
-    mutationFn: async (vars: { id: string; approve: boolean }) => {
+    mutationFn: async (vars: { id: string; approve: boolean; reason?: string | null }) => {
       if (!currentMember) throw new Error('Not signed in');
-      return repository.approveExpense(vars.id, vars.approve, currentMember.id);
+      return repository.approveExpense(vars.id, vars.approve, currentMember.id, vars.reason);
     },
     onSuccess: async () => {
       setActionError(null);
-      await queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] }),
+        queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] }),
+        queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] }),
+      ]);
     },
     onError: (err) => setActionError(normalizeAppError(err).message),
   });
@@ -1010,7 +1028,12 @@ export function ExpensesPage({
 
   const expenses = data?.expenses ?? [];
   const postedExpenses = useMemo(() => expenses.filter((e) => !e.is_reversed), [expenses]);
+  const pendingExpenses = useMemo(
+    () => postedExpenses.filter((e) => e.approval_status === 'pending'),
+    [postedExpenses],
+  );
   const archivedExpenses = useMemo(() => expenses.filter((e) => e.is_reversed), [expenses]);
+  const isAdmin = currentMember?.role === 'admin';
   const isAdminOrManager = currentMember?.role === 'admin' || currentMember?.role === 'manager';
 
   const filteredExpenses = useMemo(() => {
@@ -1056,6 +1079,20 @@ export function ExpensesPage({
       />
 
       {actionError && <AlertBanner tone="error" title="Expense action failed" description={actionError} />}
+
+      {isAdmin && pendingExpenses.length > 0 && (
+        <AlertBanner
+          tone="warning"
+          title={t(
+            `${pendingExpenses.length} Expense Request(s) Pending Approval`,
+            `${pendingExpenses.length}টি খরচের অনুরোধ অনুমোদনের অপেক্ষায়`,
+          )}
+          description={t(
+            'Approve or reject pending member expenses below. Pending expenses do not affect official balances.',
+            'নিচের অপেক্ষমাণ খরচগুলো অনুমোদন বা বাতিল করুন। অনুমোদনের আগে এগুলো অফিশিয়াল হিসাবে যোগ হবে না।',
+          )}
+        />
+      )}
 
       {unpaidMembers.map((m) => (
         <AlertBanner
@@ -1261,8 +1298,19 @@ export function ExpensesPage({
                                     : 'emerald'
                             }
                           >
-                            {e.is_reversed ? 'Reversed' : e.approval_status}
+                            {e.is_reversed
+                              ? 'Reversed'
+                              : e.approval_status === 'pending'
+                                ? 'Pending Approval'
+                                : e.approval_status === 'rejected'
+                                  ? 'Rejected'
+                                  : 'Approved'}
                           </Badge>
+                          {e.rejection_reason && e.approval_status === 'rejected' && (
+                            <span className="text-[10px] font-medium text-rose-500">
+                              {e.rejection_reason}
+                            </span>
+                          )}
                           {daysLeft !== null && (
                             <span className="text-[10px] font-medium text-slate-400">
                               {t(`${daysLeft}d auto-delete`, `${daysLeft} দিনে অটো-ডিলিট`)}
@@ -1293,28 +1341,38 @@ export function ExpensesPage({
                           <Eye className="h-3.5 w-3.5" />
                           <span>See Details</span>
                         </button>
+                        {!isClosed && !e.is_reversed && e.approval_status === 'pending' && isAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`Approve ${e.expense_code}`}
+                              onClick={() => approveMutation.mutate({ id: e.id, approve: true })}
+                              className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Reject ${e.expense_code}`}
+                              onClick={() => {
+                                const reason = window.prompt(
+                                  t('Optional rejection reason:', 'বাতিলের কারণ (ঐচ্ছিক):'),
+                                );
+                                if (reason === null) return;
+                                approveMutation.mutate({
+                                  id: e.id,
+                                  approve: false,
+                                  reason: reason.trim() || null,
+                                });
+                              }}
+                              className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
                         {!isClosed && !e.is_reversed && isPrivileged && (
                           <>
-                            {e.approval_status === 'pending' && (
-                              <>
-                                <button
-                                  type="button"
-                                  aria-label={`Approve ${e.expense_code}`}
-                                  onClick={() => approveMutation.mutate({ id: e.id, approve: true })}
-                                  className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50"
-                                >
-                                  <Check className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Reject ${e.expense_code}`}
-                                  onClick={() => approveMutation.mutate({ id: e.id, approve: false })}
-                                  className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </>
-                            )}
                             <button
                               type="button"
                               aria-label={`Edit expense ${e.expense_code}`}

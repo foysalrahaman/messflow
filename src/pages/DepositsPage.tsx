@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Pencil, Plus, RotateCcw, Search, Trash2, Wallet } from 'lucide-react';
+import { Ban, Check, Pencil, Plus, RotateCcw, Search, Trash2, Wallet, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
@@ -156,7 +156,13 @@ function DepositFormModal({
       }
 
       setIdempotencyKey(crypto.randomUUID());
-      await queryClient.invalidateQueries({ queryKey: ['month-data'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data'] }),
+        queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] }),
+        queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] }),
+      ]);
       onClose();
     } catch (err) {
       setSubmitError(normalizeAppError(err).message);
@@ -171,7 +177,9 @@ function DepositFormModal({
       description={
         editingDeposit
           ? 'Atomically reverses the original deposit and posts a corrected replacement with full audit trail.'
-          : 'Deposits increase both Central Mess Fund cash and the depositing member’s financial credit.'
+          : currentMember?.role === 'admin'
+            ? 'Deposits increase both Central Mess Fund cash and the depositing member’s financial credit.'
+            : 'Your deposit submission will be sent to Admin for approval before updating balances.'
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -287,7 +295,7 @@ export function DepositsPage({
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'posted' | 'reversed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'posted' | 'pending' | 'rejected' | 'reversed'>('all');
   const [memberFilter, setMemberFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingDeposit, setEditingDeposit] = useState<Deposit | null>(null);
@@ -298,6 +306,24 @@ export function DepositsPage({
     queryKey: ['month-data', activeMonthId],
     queryFn: () => repository.getMonthData(activeMonthId),
     enabled: Boolean(currentMember),
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: async (vars: { id: string; approve: boolean; reason?: string | null }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.approveDeposit(vars.id, vars.approve, currentMember.id, vars.reason);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] }),
+        queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] }),
+        queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
+        queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] }),
+      ]);
+    },
+    onError: (err) => setActionError(normalizeAppError(err).message),
   });
 
   const reverseMutation = useMutation({
@@ -348,13 +374,23 @@ export function DepositsPage({
 
   const deposits = monthQuery.data?.deposits ?? [];
   const isClosed = monthQuery.data?.month.status === 'closed';
-  const postedDeposits = deposits.filter((d) => !d.is_reversed);
+  const isAdmin = currentMember?.role === 'admin';
+  const canSubmitDeposit = Boolean(currentMember && currentMember.role !== 'viewer');
+  const postedDeposits = deposits.filter(
+    (d) => !d.is_reversed && (d.approval_status ?? 'approved') === 'approved',
+  );
+  const pendingDeposits = deposits.filter(
+    (d) => !d.is_reversed && (d.approval_status ?? 'approved') === 'pending',
+  );
   const totalPostedPaisa = postedDeposits.reduce((acc, d) => acc + d.amount_paisa, 0);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return deposits.filter((d) => {
-      if (statusFilter === 'posted' && d.is_reversed) return false;
+      const status = d.approval_status ?? 'approved';
+      if (statusFilter === 'posted' && (d.is_reversed || status !== 'approved')) return false;
+      if (statusFilter === 'pending' && (d.is_reversed || status !== 'pending')) return false;
+      if (statusFilter === 'rejected' && (d.is_reversed || status !== 'rejected')) return false;
       if (statusFilter === 'reversed' && !d.is_reversed) return false;
       if (memberFilter !== 'all' && d.member_id !== memberFilter) return false;
       if (!q) return true;
@@ -379,18 +415,17 @@ export function DepositsPage({
           </Badge>
         }
         actions={
-          !isClosed && (
-            <RoleGuard allowed={['admin', 'manager']}>
-              <Button
-                onClick={() => {
-                  setEditingDeposit(null);
-                  setModalOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                {t('Record Deposit', 'জমা যোগ করুন')}
-              </Button>
-            </RoleGuard>
+          !isClosed &&
+          canSubmitDeposit && (
+            <Button
+              onClick={() => {
+                setEditingDeposit(null);
+                setModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              {isAdmin ? t('Record Deposit', 'জমা যোগ করুন') : t('Submit Deposit', 'জমা জমা দিন')}
+            </Button>
           )
         }
       />
@@ -405,8 +440,25 @@ export function DepositsPage({
           highlighted
         />
         <StatCard label={t('Active Transactions', 'সক্রিয় লেনদেন')} value={String(postedDeposits.length)} />
-        <StatCard label={t('Reversed Entries', 'বাতিলকৃত এন্ট্রি')} value={String(deposits.length - postedDeposits.length)} />
+        <StatCard
+          label={t('Pending Approval', 'অনুমোদনের অপেক্ষায়')}
+          value={String(pendingDeposits.length)}
+        />
       </div>
+
+      {isAdmin && pendingDeposits.length > 0 && (
+        <AlertBanner
+          tone="warning"
+          title={t(
+            `${pendingDeposits.length} Deposit Request(s) Pending Approval`,
+            `${pendingDeposits.length}টি জমার অনুরোধ অনুমোদনের অপেক্ষায়`,
+          )}
+          description={t(
+            'Review member deposit requests below before they are added to official balances.',
+            'অফিশিয়াল হিসাবে যোগ করার আগে নিচের জমার অনুরোধগুলো অনুমোদন বা বাতিল করুন।',
+          )}
+        />
+      )}
 
       <Card className="space-y-4 p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -436,8 +488,8 @@ export function DepositsPage({
               ))}
             </select>
 
-            <div className="flex gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
-              {(['all', 'posted', 'reversed'] as const).map((st) => (
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+              {(['all', 'posted', 'pending', 'rejected', 'reversed'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -508,6 +560,7 @@ export function DepositsPage({
                 key: 'status',
                 header: 'Status',
                 render: (d) => {
+                  const status = d.approval_status ?? 'approved';
                   const daysLeft =
                     d.is_reversed && d.reversed_at
                       ? Math.max(
@@ -517,9 +570,30 @@ export function DepositsPage({
                       : null;
                   return (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone={d.is_reversed ? 'rose' : 'emerald'}>
-                        {d.is_reversed ? 'Reversed' : 'Posted'}
+                      <Badge
+                        tone={
+                          d.is_reversed
+                            ? 'rose'
+                            : status === 'pending'
+                              ? 'amber'
+                              : status === 'rejected'
+                                ? 'rose'
+                                : 'emerald'
+                        }
+                      >
+                        {d.is_reversed
+                          ? 'Reversed'
+                          : status === 'pending'
+                            ? 'Pending Approval'
+                            : status === 'rejected'
+                              ? 'Rejected'
+                              : 'Posted'}
                       </Badge>
+                      {d.rejection_reason && status === 'rejected' && (
+                        <span className="text-[10px] font-medium text-rose-500">
+                          {d.rejection_reason}
+                        </span>
+                      )}
                       {daysLeft !== null && (
                         <span className="text-[10px] font-medium text-slate-400">
                           {t(`${daysLeft}d auto-delete`, `${daysLeft} দিনে অটো-ডিলিট`)}
@@ -543,57 +617,95 @@ export function DepositsPage({
                 align: 'right',
                 render: (d) =>
                   !isClosed && (
-                    <RoleGuard allowed={['admin', 'manager']}>
-                      {d.is_reversed ? (
-                        <div className="flex justify-end gap-1.5">
+                    <div className="flex justify-end gap-1">
+                      {!d.is_reversed && (d.approval_status ?? 'approved') === 'pending' && isAdmin && (
+                        <>
                           <button
                             type="button"
-                            disabled={restoreMutation.isPending}
-                            aria-label={`Restore deposit ${d.transaction_code}`}
-                            title="Restore reversed deposit back to Posted"
-                            onClick={() => restoreMutation.mutate(d.id)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-40"
+                            disabled={approveMutation.isPending}
+                            aria-label={`Approve deposit ${d.transaction_code}`}
+                            title="Approve deposit"
+                            onClick={() => approveMutation.mutate({ id: d.id, approve: true })}
+                            className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50 disabled:opacity-40"
                           >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            Restore
+                            <Check className="h-3.5 w-3.5" />
                           </button>
-                          {currentMember?.role === 'admin' && (
+                          <button
+                            type="button"
+                            disabled={approveMutation.isPending}
+                            aria-label={`Reject deposit ${d.transaction_code}`}
+                            title="Reject deposit"
+                            onClick={() => {
+                              const reason = window.prompt(
+                                t('Optional rejection reason:', 'বাতিলের কারণ (ঐচ্ছিক):'),
+                              );
+                              if (reason === null) return;
+                              approveMutation.mutate({
+                                id: d.id,
+                                approve: false,
+                                reason: reason.trim() || null,
+                              });
+                            }}
+                            className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <RoleGuard allowed={['admin', 'manager']}>
+                        {d.is_reversed ? (
+                          <div className="flex justify-end gap-1.5">
                             <button
                               type="button"
-                              disabled={deleteReversedMutation.isPending}
-                              aria-label={`Delete reversed deposit ${d.transaction_code}`}
-                              title="Permanently delete reversed deposit"
-                              onClick={() => deleteReversedMutation.mutate(d.id)}
-                              className="cursor-pointer rounded-md p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                              disabled={restoreMutation.isPending}
+                              aria-label={`Restore deposit ${d.transaction_code}`}
+                              title="Restore reversed deposit back to Posted"
+                              onClick={() => restoreMutation.mutate(d.id)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-40"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Restore
                             </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex justify-end gap-1">
-                          <button
-                            type="button"
-                            aria-label={`Edit deposit ${d.transaction_code}`}
-                            onClick={() => {
-                              setEditingDeposit(d);
-                              setModalOpen(true);
-                            }}
-                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Reverse deposit ${d.transaction_code}`}
-                            onClick={() => setReverseTarget(d)}
-                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </RoleGuard>
+                            {currentMember?.role === 'admin' && (
+                              <button
+                                type="button"
+                                disabled={deleteReversedMutation.isPending}
+                                aria-label={`Delete reversed deposit ${d.transaction_code}`}
+                                title="Permanently delete reversed deposit"
+                                onClick={() => deleteReversedMutation.mutate(d.id)}
+                                className="cursor-pointer rounded-md p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          (d.approval_status ?? 'approved') === 'approved' && (
+                            <div className="flex justify-end gap-1">
+                              <button
+                                type="button"
+                                aria-label={`Edit deposit ${d.transaction_code}`}
+                                onClick={() => {
+                                  setEditingDeposit(d);
+                                  setModalOpen(true);
+                                }}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Reverse deposit ${d.transaction_code}`}
+                                onClick={() => setReverseTarget(d)}
+                                className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )
+                        )}
+                      </RoleGuard>
+                    </div>
                   ),
               },
             ]}

@@ -1,5 +1,6 @@
 import { computeMonthAccounting } from '@/lib/accounting';
 import { getCurrentMonthId, getMonthStartEnd, parseMonthId, shiftMonthId } from '@/lib/calendar';
+import { formatBdtShort } from '@/lib/money';
 import type {
   AccountingMonth,
   AnnouncementCategory,
@@ -932,16 +933,114 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(updated);
   }
 
+  private postDepositLedgerEntries(
+    next: LocalDbState,
+    deposit: Deposit,
+    actorId: string,
+  ): void {
+    next.fundLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: deposit.month_id,
+      entry_type: 'deposit',
+      direction: 'inflow',
+      amount_paisa: deposit.amount_paisa,
+      source_table: 'deposits',
+      source_id: deposit.id,
+      occurred_at: deposit.deposit_at,
+      recorded_by: actorId,
+      note: deposit.reference_note ?? deposit.transaction_code,
+    });
+    next.memberLedgerEntries.unshift({
+      id: makeUuid(),
+      month_id: deposit.month_id,
+      member_id: deposit.member_id,
+      entry_type: 'deposit',
+      signed_amount_paisa: deposit.amount_paisa,
+      source_table: 'deposits',
+      source_id: deposit.id,
+      occurred_at: deposit.deposit_at,
+      recorded_by: actorId,
+      note: deposit.reference_note ?? deposit.transaction_code,
+    });
+  }
+
+  private emitSystemChatMessage(
+    next: LocalDbState,
+    senderId: string,
+    body: string,
+    recipientId: string | null = null,
+    ts: string = nowIso(),
+  ): void {
+    const msg: ChatMessage = {
+      id: makeUuid(),
+      sender_id: senderId,
+      recipient_id: recipientId,
+      body,
+      reply_to_id: null,
+      reactions: [],
+      read_by_member_ids: [senderId],
+      is_edited: false,
+      edited_at: null,
+      is_deleted: false,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: ts,
+      updated_at: ts,
+    };
+    next.chatMessages = [...(next.chatMessages ?? []), msg];
+  }
+
+  private pushSystemNotification(
+    next: LocalDbState,
+    input: {
+      member_id: string;
+      type: NotificationType;
+      title: string;
+      body: string;
+      link: string;
+      dedup_key: string;
+      metadata?: Record<string, unknown>;
+      ts?: string;
+    },
+  ): void {
+    const list = next.inAppNotifications ?? [];
+    if (list.some((n) => n.member_id === input.member_id && n.dedup_key === input.dedup_key)) {
+      return;
+    }
+    next.inAppNotifications = [
+      {
+        id: makeUuid(),
+        member_id: input.member_id,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        link: input.link,
+        dedup_key: input.dedup_key,
+        metadata: input.metadata ?? {},
+        is_read: false,
+        read_at: null,
+        created_at: input.ts ?? nowIso(),
+      },
+      ...list,
+    ];
+  }
+
   async recordDeposit(input: RecordDepositInput, actorMemberId: string): Promise<Deposit> {
-    const actor = this.assertAdminOrManager(actorMemberId);
+    const actor = this.getActor(actorMemberId);
+    if (actor.role === 'viewer') throw new Error('Viewers cannot submit deposits.');
     const existing = this.state.deposits.find((d) => d.idempotency_key === input.idempotency_key);
     if (existing) return structuredClone(existing);
     if (input.amount_paisa <= 0) throw new Error('Deposit amount must be positive.');
 
     const next = structuredClone(this.state);
+    const targetMember = next.members.find((m) => m.id === input.member_id);
+    if (!targetMember) throw new Error('Member not found.');
     const month = this.resolveOpenMonthForDate(next, input.deposit_at.slice(0, 10));
     const ts = nowIso();
     const code = makeCode('DEP', month.id);
+    const isAdmin = actor.role === 'admin';
+    const approvalStatus = isAdmin ? 'approved' : 'pending';
+    const amtText = formatBdtShort(Math.trunc(input.amount_paisa));
 
     const deposit: Deposit = {
       id: makeUuid(),
@@ -954,6 +1053,10 @@ export class LocalMessRepository implements MessRepository {
       payment_method: input.payment_method,
       reference_code: input.reference_code?.trim() || null,
       reference_note: input.reference_note?.trim() || null,
+      approval_status: approvalStatus,
+      approved_by: isAdmin ? actor.id : null,
+      approved_at: isAdmin ? ts : null,
+      rejection_reason: null,
       recorded_by: actor.id,
       is_reversed: false,
       reversed_at: null,
@@ -963,41 +1066,172 @@ export class LocalMessRepository implements MessRepository {
     };
 
     next.deposits.unshift(deposit);
-    next.fundLedgerEntries.unshift({
-      id: makeUuid(),
-      month_id: month.id,
-      entry_type: 'deposit',
-      direction: 'inflow',
-      amount_paisa: deposit.amount_paisa,
-      source_table: 'deposits',
-      source_id: deposit.id,
-      occurred_at: deposit.deposit_at,
-      recorded_by: actor.id,
-      note: deposit.reference_note ?? code,
-    });
-    next.memberLedgerEntries.unshift({
-      id: makeUuid(),
-      month_id: month.id,
-      member_id: deposit.member_id,
-      entry_type: 'deposit',
-      signed_amount_paisa: deposit.amount_paisa,
-      source_table: 'deposits',
-      source_id: deposit.id,
-      occurred_at: deposit.deposit_at,
-      recorded_by: actor.id,
-      note: deposit.reference_note ?? code,
-    });
+
+    if (approvalStatus === 'approved') {
+      this.postDepositLedgerEntries(next, deposit, actor.id);
+      this.emitSystemChatMessage(
+        next,
+        actor.id,
+        `${targetMember.display_name} has deposited ${amtText}.`,
+        null,
+        ts,
+      );
+      for (const m of next.members.filter((mem) => mem.is_active && mem.role !== 'viewer')) {
+        this.pushSystemNotification(next, {
+          member_id: m.id,
+          type: 'transaction_approved',
+          title: 'New Deposit Recorded',
+          body: `${targetMember.display_name} deposited ${amtText}${deposit.reference_note ? ` (${deposit.reference_note})` : ''}.`,
+          link: '/deposits',
+          dedup_key: `dep-approved:${deposit.id}`,
+          metadata: {
+            deposit_id: deposit.id,
+            member_id: deposit.member_id,
+            amount_paisa: deposit.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+    } else {
+      for (const admin of next.members.filter((mem) => mem.is_active && mem.role === 'admin')) {
+        this.pushSystemNotification(next, {
+          member_id: admin.id,
+          type: 'deposit_approval',
+          title: 'Deposit Approval Needed',
+          body: `${actor.display_name} submitted a deposit of ${amtText} for ${targetMember.display_name}.`,
+          link: '/deposits',
+          dedup_key: `dep-pending:${deposit.id}`,
+          metadata: {
+            deposit_id: deposit.id,
+            member_id: deposit.member_id,
+            amount_paisa: deposit.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+    }
+
     next.auditLogs.unshift({
       id: makeUuid(),
       table_name: 'deposits',
       record_id: deposit.id,
-      action: 'RECORD_DEPOSIT',
+      action: approvalStatus === 'approved' ? 'RECORD_DEPOSIT' : 'SUBMIT_DEPOSIT_PENDING',
       actor_member_id: actor.id,
       reason: `Deposit ${code}`,
       created_at: ts,
     });
     this.save(next);
     return structuredClone(deposit);
+  }
+
+  async approveDeposit(
+    depositId: string,
+    approve: boolean,
+    actorMemberId: string,
+    reason?: string | null,
+  ): Promise<Deposit> {
+    const actor = this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.deposits.findIndex((d) => d.id === depositId);
+    if (idx === -1) throw new Error('Deposit not found.');
+    const existing = next.deposits[idx];
+    if ((existing.approval_status ?? 'approved') !== 'pending') {
+      return structuredClone(existing);
+    }
+
+    this.resolveOpenMonthForDate(next, existing.deposit_at.slice(0, 10));
+    const ts = nowIso();
+    const cleanReason = reason?.trim() || null;
+    const updated: Deposit = {
+      ...existing,
+      approval_status: approve ? 'approved' : 'rejected',
+      approved_by: actor.id,
+      approved_at: ts,
+      rejection_reason: approve ? null : cleanReason,
+    };
+    next.deposits[idx] = updated;
+
+    const targetMember = next.members.find((m) => m.id === updated.member_id);
+    const submitterId = updated.recorded_by || updated.member_id;
+    const amtText = formatBdtShort(updated.amount_paisa);
+
+    if (approve) {
+      this.postDepositLedgerEntries(next, updated, actor.id);
+      this.emitSystemChatMessage(
+        next,
+        actor.id,
+        `${targetMember?.display_name ?? 'Member'} has deposited ${amtText}.`,
+        null,
+        ts,
+      );
+      for (const m of next.members.filter((mem) => mem.is_active && mem.role !== 'viewer')) {
+        this.pushSystemNotification(next, {
+          member_id: m.id,
+          type: 'transaction_approved',
+          title: 'Deposit Approved',
+          body: `${targetMember?.display_name ?? 'Member'} deposited ${amtText}${updated.reference_note ? ` (${updated.reference_note})` : ''}.`,
+          link: '/deposits',
+          dedup_key: `dep-approved:${updated.id}`,
+          metadata: {
+            deposit_id: updated.id,
+            member_id: updated.member_id,
+            amount_paisa: updated.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+      if (submitterId && submitterId !== actor.id) {
+        this.emitSystemChatMessage(
+          next,
+          actor.id,
+          `Your deposit of ${amtText} has been approved by Admin.`,
+          submitterId,
+          ts,
+        );
+      }
+    } else {
+      if (submitterId) {
+        this.pushSystemNotification(next, {
+          member_id: submitterId,
+          type: 'transaction_rejected',
+          title: 'Deposit Request Rejected',
+          body: `Your deposit request of ${amtText} was rejected by Admin.${cleanReason ? ` Reason: ${cleanReason}` : ''}`,
+          link: '/deposits',
+          dedup_key: `dep-rejected:${updated.id}`,
+          metadata: {
+            deposit_id: updated.id,
+            member_id: updated.member_id,
+            amount_paisa: updated.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+      if (submitterId && submitterId !== actor.id) {
+        this.emitSystemChatMessage(
+          next,
+          actor.id,
+          `Your deposit request of ${amtText} has been rejected by Admin.${cleanReason ? ` Reason: ${cleanReason}` : ''}`,
+          submitterId,
+          ts,
+        );
+      }
+    }
+
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'deposits',
+      record_id: updated.id,
+      action: approve ? 'APPROVE_DEPOSIT' : 'REJECT_DEPOSIT',
+      actor_member_id: actor.id,
+      reason: cleanReason ?? `Deposit ${updated.transaction_code}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
   }
 
   async correctDeposit(input: CorrectDepositInput, actorMemberId: string): Promise<Deposit> {
@@ -1282,10 +1516,11 @@ export class LocalMessRepository implements MessRepository {
     const month = this.resolveOpenMonthForDate(next, input.expense_date);
     const isFood = input.category === 'food_market';
     const rule = isFood ? 'meal_rate' : input.allocation_rule === 'meal_rate' ? 'equal_active' : input.allocation_rule;
-    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
-    const approvalStatus = isPrivileged ? 'approved' : 'pending';
+    const isAdmin = actor.role === 'admin';
+    const approvalStatus = isAdmin ? 'approved' : 'pending';
     const ts = nowIso();
     const code = makeCode('EXP', month.id);
+    const amtText = formatBdtShort(Math.trunc(input.amount_paisa));
 
     const expense: Expense = {
       id: makeUuid(),
@@ -1303,8 +1538,9 @@ export class LocalMessRepository implements MessRepository {
       paid_by_member_id:
         input.payment_source === 'personal_member' ? input.paid_by_member_id ?? null : null,
       approval_status: approvalStatus,
-      approved_by: isPrivileged ? actor.id : null,
-      approved_at: isPrivileged ? ts : null,
+      approved_by: isAdmin ? actor.id : null,
+      approved_at: isAdmin ? ts : null,
+      rejection_reason: null,
       receipt_path: input.receipt_path ?? null,
       recorded_by: actor.id,
       is_reversed: false,
@@ -1317,13 +1553,53 @@ export class LocalMessRepository implements MessRepository {
     next.expenses.unshift(expense);
     if (approvalStatus === 'approved') {
       this.postExpenseLedgerEntries(next, expense, actor.id);
+      this.emitSystemChatMessage(
+        next,
+        actor.id,
+        `${amtText} has been spent on ${expense.description}.`,
+        null,
+        ts,
+      );
+      for (const m of next.members.filter((mem) => mem.is_active && mem.role !== 'viewer')) {
+        this.pushSystemNotification(next, {
+          member_id: m.id,
+          type: 'transaction_approved',
+          title: 'New Expense Recorded',
+          body: `${actor.display_name} recorded ${amtText} for ${expense.description}.`,
+          link: '/expenses',
+          dedup_key: `exp-approved:${expense.id}`,
+          metadata: {
+            expense_id: expense.id,
+            amount_paisa: expense.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+    } else {
+      for (const admin of next.members.filter((mem) => mem.is_active && mem.role === 'admin')) {
+        this.pushSystemNotification(next, {
+          member_id: admin.id,
+          type: 'expense_approval',
+          title: 'Expense Approval Needed',
+          body: `${actor.display_name} submitted an expense of ${amtText} for ${expense.description}.`,
+          link: '/expenses',
+          dedup_key: `exp-pending:${expense.id}`,
+          metadata: {
+            expense_id: expense.id,
+            amount_paisa: expense.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
     }
 
     next.auditLogs.unshift({
       id: makeUuid(),
       table_name: 'expenses',
       record_id: expense.id,
-      action: 'RECORD_EXPENSE',
+      action: approvalStatus === 'approved' ? 'RECORD_EXPENSE' : 'SUBMIT_EXPENSE_PENDING',
       actor_member_id: actor.id,
       reason: expense.description,
       created_at: ts,
@@ -1387,8 +1663,9 @@ export class LocalMessRepository implements MessRepository {
     expenseId: string,
     approve: boolean,
     actorMemberId: string,
+    reason?: string | null,
   ): Promise<Expense> {
-    const actor = this.assertAdminOrManager(actorMemberId);
+    const actor = this.assertAdmin(actorMemberId);
     const next = structuredClone(this.state);
     const idx = next.expenses.findIndex((e) => e.id === expenseId);
     if (idx === -1) throw new Error('Expense not found.');
@@ -1397,23 +1674,89 @@ export class LocalMessRepository implements MessRepository {
 
     this.resolveOpenMonthForDate(next, existing.expense_date);
     const ts = nowIso();
+    const cleanReason = reason?.trim() || null;
     const updated: Expense = {
       ...existing,
       approval_status: approve ? 'approved' : 'rejected',
       approved_by: actor.id,
       approved_at: ts,
+      rejection_reason: approve ? null : cleanReason,
     };
     next.expenses[idx] = updated;
+
+    const submitterId = updated.recorded_by || updated.paid_by_member_id;
+    const submitter = submitterId ? next.members.find((m) => m.id === submitterId) : undefined;
+    const amtText = formatBdtShort(updated.amount_paisa);
+
     if (approve) {
       this.postExpenseLedgerEntries(next, updated, actor.id);
+      this.emitSystemChatMessage(
+        next,
+        actor.id,
+        `${amtText} has been spent on ${updated.description}.`,
+        null,
+        ts,
+      );
+      for (const m of next.members.filter((mem) => mem.is_active && mem.role !== 'viewer')) {
+        this.pushSystemNotification(next, {
+          member_id: m.id,
+          type: 'transaction_approved',
+          title: 'Expense Approved',
+          body: `${submitter?.display_name ?? 'Member'}'s expense of ${amtText} for ${updated.description} was approved.`,
+          link: '/expenses',
+          dedup_key: `exp-approved:${updated.id}`,
+          metadata: {
+            expense_id: updated.id,
+            amount_paisa: updated.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+      if (submitterId && submitterId !== actor.id) {
+        this.emitSystemChatMessage(
+          next,
+          actor.id,
+          `Your expense of ${amtText} has been approved by Admin.`,
+          submitterId,
+          ts,
+        );
+      }
+    } else {
+      if (submitterId) {
+        this.pushSystemNotification(next, {
+          member_id: submitterId,
+          type: 'transaction_rejected',
+          title: 'Expense Request Rejected',
+          body: `Your expense request of ${amtText} (${updated.description}) was rejected by Admin.${cleanReason ? ` Reason: ${cleanReason}` : ''}`,
+          link: '/expenses',
+          dedup_key: `exp-rejected:${updated.id}`,
+          metadata: {
+            expense_id: updated.id,
+            amount_paisa: updated.amount_paisa,
+            actor_member_id: actor.id,
+          },
+          ts,
+        });
+      }
+      if (submitterId && submitterId !== actor.id) {
+        this.emitSystemChatMessage(
+          next,
+          actor.id,
+          `Your expense request of ${amtText} has been rejected by Admin.${cleanReason ? ` Reason: ${cleanReason}` : ''}`,
+          submitterId,
+          ts,
+        );
+      }
     }
+
     next.auditLogs.unshift({
       id: makeUuid(),
       table_name: 'expenses',
       record_id: updated.id,
       action: approve ? 'APPROVE_EXPENSE' : 'REJECT_EXPENSE',
       actor_member_id: actor.id,
-      reason: updated.description,
+      reason: cleanReason ?? updated.description,
       created_at: ts,
     });
     this.save(next);

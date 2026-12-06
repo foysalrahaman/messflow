@@ -459,6 +459,22 @@ export class SupabaseMessRepository implements MessRepository {
     return data as Deposit;
   }
 
+  async approveDeposit(
+    depositId: string,
+    approve: boolean,
+    _actorMemberId: string,
+    reason?: string | null,
+  ): Promise<Deposit> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_approve_deposit', {
+      p_deposit_id: depositId,
+      p_approve: approve,
+      p_reason: reason ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as Deposit;
+  }
+
   async correctDeposit(input: CorrectDepositInput): Promise<Deposit> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_correct_deposit', {
@@ -564,11 +580,17 @@ export class SupabaseMessRepository implements MessRepository {
     return data as Expense;
   }
 
-  async approveExpense(expenseId: string, approve: boolean): Promise<Expense> {
+  async approveExpense(
+    expenseId: string,
+    approve: boolean,
+    _actorMemberId: string,
+    reason?: string | null,
+  ): Promise<Expense> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_approve_expense', {
       p_expense_id: expenseId,
       p_approve: approve,
+      p_reason: reason ?? null,
     });
     if (error) throw new Error(error.message);
     return data as Expense;

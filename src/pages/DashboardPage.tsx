@@ -5,15 +5,19 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarDays,
+  Check,
+  Clock,
   Landmark,
   Plus,
   Receipt,
   TrendingUp,
   UserPlus,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { normalizeAppError } from '@/lib/errors';
 import { autoEvaluateInlineEquals, parseExpenseItemLines } from '@/pages/ExpensesPage';
 import {
   AlertBanner,
@@ -80,7 +84,42 @@ export function DashboardPage({
   const [monthWelcomeOpen, setMonthWelcomeOpen] = useState(false);
   const [welcomeTargetInput, setWelcomeTargetInput] = useState('');
   const [analyticsMemberId, setAnalyticsMemberId] = useState<string>('');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const prevMonthRef = useRef(activeMonthId);
+
+  const invalidateFinanceAndNotifs = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] }),
+      queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['header-fb-notifications'] }),
+      queryClient.invalidateQueries({ queryKey: ['comm-unread-count'] }),
+      queryClient.invalidateQueries({ queryKey: ['header-chat-preview'] }),
+    ]);
+  };
+
+  const approveDepositMutation = useMutation({
+    mutationFn: async (vars: { id: string; approve: boolean; reason?: string | null }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.approveDeposit(vars.id, vars.approve, currentMember.id, vars.reason);
+    },
+    onSuccess: async () => {
+      setApprovalError(null);
+      await invalidateFinanceAndNotifs();
+    },
+    onError: (err) => setApprovalError(normalizeAppError(err).message),
+  });
+
+  const approveExpenseMutation = useMutation({
+    mutationFn: async (vars: { id: string; approve: boolean; reason?: string | null }) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.approveExpense(vars.id, vars.approve, currentMember.id, vars.reason);
+    },
+    onSuccess: async () => {
+      setApprovalError(null);
+      await invalidateFinanceAndNotifs();
+    },
+    onError: (err) => setApprovalError(normalizeAppError(err).message),
+  });
 
   const depositMutation = useMutation({
     mutationFn: async () => {
@@ -326,7 +365,12 @@ export function DashboardPage({
         .reduce((acc, e) => acc + e.amount_paisa, 0);
 
       const depositPaisa = data.deposits
-        .filter((d) => d.deposit_at.slice(0, 10) === day.date && !d.is_reversed)
+        .filter(
+          (d) =>
+            d.deposit_at.slice(0, 10) === day.date &&
+            !d.is_reversed &&
+            (d.approval_status ?? 'approved') === 'approved',
+        )
         .reduce((acc, d) => acc + d.amount_paisa, 0);
 
       const regularUnitsMilli = data.mealEntries
@@ -418,7 +462,7 @@ export function DashboardPage({
     };
     const list: TxItem[] = [];
 
-    for (const d of data.deposits.filter((x) => !x.is_reversed)) {
+    for (const d of data.deposits.filter((x) => !x.is_reversed && (x.approval_status ?? 'approved') === 'approved')) {
       list.push({
         id: `d-${d.id}`,
         date: d.deposit_at,
@@ -428,7 +472,7 @@ export function DashboardPage({
         kind: 'inflow',
       });
     }
-    for (const e of data.expenses.filter((x) => !x.is_reversed)) {
+    for (const e of data.expenses.filter((x) => !x.is_reversed && x.approval_status === 'approved')) {
       list.push({
         id: `e-${e.id}`,
         date: `${e.expense_date}T12:00:00Z`,
@@ -546,6 +590,150 @@ export function DashboardPage({
               description={`Live Mill Rate is safely guarded at ৳0.00. ${formatBdt(report.eligibleFoodExpensePaisa)} in food expenses will divide across meals once meals are added.`}
             />
           )}
+
+          {currentMember?.role === 'admin' &&
+            (() => {
+              const pendingDeps = (monthQuery.data?.deposits ?? []).filter(
+                (d) => !d.is_reversed && (d.approval_status ?? 'approved') === 'pending',
+              );
+              const pendingExps = (monthQuery.data?.expenses ?? []).filter(
+                (e) => !e.is_reversed && e.approval_status === 'pending',
+              );
+              if (pendingDeps.length === 0 && pendingExps.length === 0) return null;
+              return (
+                <Card className="border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                        <Clock className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {t('Admin Approval Center', 'অ্যাডমিন অনুমোদন কেন্দ্র')} (
+                          {pendingDeps.length + pendingExps.length})
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          {t(
+                            'Member deposit & expense requests awaiting your review',
+                            'সদস্যদের জমা ও খরচের অনুরোধ অনুমোদনের অপেক্ষায়',
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  {approvalError && (
+                    <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      {approvalError}
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    {pendingDeps.map((d) => (
+                      <div
+                        key={`pdep-${d.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Badge tone="emerald">{t('Deposit', 'জমা')}</Badge>
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                              {memberById.get(d.member_id)?.display_name ?? 'Member'} ·{' '}
+                              <span className="font-mono-num text-emerald-700">
+                                {formatBdt(d.amount_paisa)}
+                              </span>
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {d.transaction_code} · {d.payment_method} · {d.deposit_at.slice(0, 10)}
+                            {d.reference_note ? ` · ${d.reference_note}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            loading={approveDepositMutation.isPending}
+                            onClick={() => approveDepositMutation.mutate({ id: d.id, approve: true })}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {t('Approve', 'অনুমোদন')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            loading={approveDepositMutation.isPending}
+                            onClick={() => {
+                              const reason = window.prompt(
+                                t('Optional rejection reason:', 'বাতিলের কারণ (ঐচ্ছিক):'),
+                              );
+                              if (reason === null) return;
+                              approveDepositMutation.mutate({
+                                id: d.id,
+                                approve: false,
+                                reason: reason.trim() || null,
+                              });
+                            }}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            {t('Reject', 'বাতিল')}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                    {pendingExps.map((e) => (
+                      <div
+                        key={`pexp-${e.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Badge tone="amber">{t('Expense', 'খরচ')}</Badge>
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                              {e.description} ·{' '}
+                              <span className="font-mono-num text-rose-700">
+                                {formatBdt(e.amount_paisa)}
+                              </span>
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {e.expense_code} ·{' '}
+                            {memberById.get(e.recorded_by)?.display_name ?? 'Member'} ·{' '}
+                            {e.expense_date}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            loading={approveExpenseMutation.isPending}
+                            onClick={() => approveExpenseMutation.mutate({ id: e.id, approve: true })}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {t('Approve', 'অনুমোদন')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            loading={approveExpenseMutation.isPending}
+                            onClick={() => {
+                              const reason = window.prompt(
+                                t('Optional rejection reason:', 'বাতিলের কারণ (ঐচ্ছিক):'),
+                              );
+                              if (reason === null) return;
+                              approveExpenseMutation.mutate({
+                                id: e.id,
+                                approve: false,
+                                reason: reason.trim() || null,
+                              });
+                            }}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            {t('Reject', 'বাতিল')}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              );
+            })()}
 
           {/* Top Bento: Overview Pastel Cards (Left) + Analytics Bar Card (Right) */}
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
@@ -695,7 +883,7 @@ export function DashboardPage({
                   tone="lavender"
                   label={t('Monthly Deposits', 'মাসিক জমা')}
                   value={formatBdt(report.fundSummary.totalDepositsPaisa)}
-                  hint={`${data?.deposits.filter((d) => !d.is_reversed).length ?? 0} ${t('posted deposits', 'টি জমা')}`}
+                  hint={`${data?.deposits.filter((d) => !d.is_reversed && (d.approval_status ?? 'approved') === 'approved').length ?? 0} ${t('posted deposits', 'টি জমা')}`}
                   icon={<Wallet className="h-4 w-4 text-violet-600" />}
                 />
                 <StatCard
@@ -864,14 +1052,20 @@ export function DashboardPage({
                 </div>
               )}
 
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
-                <Link
-                  to="/deposits"
-                  className="flex flex-col items-center gap-1 rounded-xl bg-[#f6f7fb] py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-violet-50 hover:text-violet-700"
-                >
-                  <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
-                  Deposit
-                </Link>
+              <div
+                className={`mt-3 grid gap-2 border-t border-slate-100 pt-3 ${
+                  currentMember?.role === 'admin' ? 'grid-cols-3' : 'grid-cols-2'
+                }`}
+              >
+                {currentMember?.role === 'admin' && (
+                  <Link
+                    to="/deposits"
+                    className="flex flex-col items-center gap-1 rounded-xl bg-[#f6f7fb] py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-violet-50 hover:text-violet-700"
+                  >
+                    <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
+                    Deposit
+                  </Link>
+                )}
                 <Link
                   to="/expenses"
                   className="flex flex-col items-center gap-1 rounded-xl bg-[#f6f7fb] py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-violet-50 hover:text-violet-700"

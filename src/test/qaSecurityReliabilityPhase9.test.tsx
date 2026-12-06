@@ -117,18 +117,35 @@ describe('Phase 09 — Complete QA, Security & Reliability Suite', () => {
       ),
     ).rejects.toThrow(/administrators/i);
 
+    // Regular member CAN submit a deposit, which stays pending until Admin approves;
+    // regular member CANNOT approve or reject it, and viewer CANNOT submit deposits.
+    const pendingDep = await repo.recordDeposit(
+      {
+        idempotency_key: crypto.randomUUID(),
+        member_id: niyam.id,
+        amount_paisa: 100000,
+        deposit_at: '2026-08-05T10:00:00Z',
+        payment_method: 'cash',
+      },
+      niyam.id,
+    );
+    expect(pendingDep.approval_status).toBe('pending');
+
+    await expect(repo.approveDeposit(pendingDep.id, true, niyam.id)).rejects.toThrow(
+      /administrators/i,
+    );
     await expect(
       repo.recordDeposit(
         {
           idempotency_key: crypto.randomUUID(),
-          member_id: niyam.id,
+          member_id: viewer.id,
           amount_paisa: 100000,
           deposit_at: '2026-08-05T10:00:00Z',
           payment_method: 'cash',
         },
-        niyam.id,
+        viewer.id,
       ),
-    ).rejects.toThrow(/administrators or managers/i);
+    ).rejects.toThrow(/viewer/i);
 
     await expect(repo.closeMonth('2026-08', 'hijack', niyam.id)).rejects.toThrow(/administrators/i);
 

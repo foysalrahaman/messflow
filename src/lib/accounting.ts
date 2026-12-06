@@ -201,6 +201,7 @@ export function computeMonthAccounting(input: ComputeMonthAccountingInput): Mont
   let totalDepositsPaisa = 0;
   for (const dep of deposits) {
     if (dep.month_id !== month.id || dep.is_reversed) continue;
+    if ((dep.approval_status ?? 'approved') !== 'approved') continue;
     depositsByMember.set(dep.member_id, (depositsByMember.get(dep.member_id) ?? 0) + dep.amount_paisa);
     totalDepositsPaisa += dep.amount_paisa;
   }
