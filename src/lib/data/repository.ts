@@ -312,7 +312,7 @@ export interface MessRepository {
   // Communication Center: Chat
   listChatMessages(limit?: number): Promise<ChatMessage[]>;
   sendChatMessage(
-    input: { body: string; reply_to_id?: string | null },
+    input: { body: string; reply_to_id?: string | null; recipient_id?: string | null },
     actorMemberId: string,
   ): Promise<ChatMessage>;
   editChatMessage(

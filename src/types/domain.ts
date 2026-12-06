@@ -362,6 +362,7 @@ export interface ChatMessageRead {
 export interface ChatMessage {
   id: string;
   sender_id: string;
+  recipient_id?: string | null;
   body: string;
   reply_to_id: string | null;
   is_edited: boolean;

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   CheckCheck,
   Edit3,
   History,
+  Lock,
   Reply,
   Search,
   Send,
@@ -12,6 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { Button, ConfirmDialog, MemberAvatar, Modal } from '@/components/ui/Primitives';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -29,6 +32,30 @@ interface GroupMessengerProps {
 export function GroupMessenger({ members, settings, onUnreadChange }: GroupMessengerProps) {
   const { repository, currentMember } = useAuth();
   const { t } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialThread = searchParams.get('thread') || 'group';
+  const [activeThread, setActiveThread] = useState<string>(initialThread);
+  const [mobileShowList, setMobileShowList] = useState(false);
+  const [threadSearch, setThreadSearch] = useState('');
+
+  useEffect(() => {
+    const paramThread = searchParams.get('thread');
+    if (paramThread && paramThread !== activeThread) {
+      setActiveThread(paramThread);
+      setMobileShowList(false);
+    }
+  }, [searchParams, activeThread]);
+
+  const selectThread = (threadId: string) => {
+    setActiveThread(threadId);
+    setMobileShowList(false);
+    setReplyTo(null);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'messages');
+    next.set('thread', threadId);
+    setSearchParams(next, { replace: true });
+  };
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,11 +110,12 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
       setMessages(list);
       if (currentMember) {
         const unreadIds = list
-          .filter(
-            (m) =>
-              m.sender_id !== currentMember.id &&
-              !(m.read_by_member_ids ?? []).includes(currentMember.id),
-          )
+          .filter((m) => {
+            if (m.sender_id === currentMember.id) return false;
+            if ((m.read_by_member_ids ?? []).includes(currentMember.id)) return false;
+            if (activeThread === 'group') return !m.recipient_id;
+            return m.sender_id === activeThread && m.recipient_id === currentMember.id;
+          })
           .map((m) => m.id);
         if (unreadIds.length > 0) {
           await repository.markChatMessagesRead(unreadIds, currentMember.id);
@@ -99,7 +127,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     } finally {
       setLoading(false);
     }
-  }, [repository, currentMember, onUnreadChange]);
+  }, [repository, currentMember, activeThread, onUnreadChange]);
 
   useEffect(() => {
     void loadMessages();
@@ -161,7 +189,11 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     setComposerEmojiOpen(false);
     try {
       const sent = await repository.sendChatMessage(
-        { body: composerText, reply_to_id: replyTo?.id ?? null },
+        {
+          body: composerText,
+          reply_to_id: replyTo?.id ?? null,
+          recipient_id: activeThread === 'group' ? null : activeThread,
+        },
         currentMember.id,
       );
       setMessages((prev) => [...prev, sent]);
@@ -251,58 +283,246 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
     }
   };
 
+  const threadList = useMemo(() => {
+    if (!currentMember) return [];
+    const nonDeleted = messages.filter((m) => !m.is_deleted);
+
+    const groupMsgs = nonDeleted.filter((m) => !m.recipient_id);
+    const lastGroup = groupMsgs[groupMsgs.length - 1];
+    const groupUnread = groupMsgs.filter(
+      (m) =>
+        m.sender_id !== currentMember.id &&
+        !(m.read_by_member_ids ?? []).includes(currentMember.id),
+    ).length;
+
+    const list: Array<{
+      id: string;
+      name: string;
+      preview: string;
+      unread: number;
+      isGroup: boolean;
+      member?: Member;
+    }> = [
+      {
+        id: 'group',
+        name: t('Mess Group', 'মেস গ্রুপ'),
+        preview: lastGroup
+          ? `${lastGroup.sender_id === currentMember.id ? t('You: ', 'আপনি: ') : `${memberMap.get(lastGroup.sender_id)?.display_name ?? '?'}: `}${lastGroup.body}`
+          : t('Everyone · Group Chat', 'সবার গ্রুপ চ্যাট'),
+        unread: groupUnread,
+        isGroup: true,
+      },
+    ];
+
+    for (const m of activeMembers) {
+      if (m.id === currentMember.id) continue;
+      const dms = nonDeleted.filter(
+        (msg) =>
+          (msg.sender_id === currentMember.id && msg.recipient_id === m.id) ||
+          (msg.sender_id === m.id && msg.recipient_id === currentMember.id),
+      );
+      const lastDm = dms[dms.length - 1];
+      const dmUnread = dms.filter(
+        (msg) =>
+          msg.sender_id === m.id &&
+          !(msg.read_by_member_ids ?? []).includes(currentMember.id),
+      ).length;
+      list.push({
+        id: m.id,
+        name: m.display_name,
+        preview: lastDm
+          ? `${lastDm.sender_id === currentMember.id ? t('You: ', 'আপনি: ') : ''}${lastDm.body}`
+          : t('Private chat', 'ব্যক্তিগত চ্যাট'),
+        unread: dmUnread,
+        isGroup: false,
+        member: m,
+      });
+    }
+
+    const q = threadSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((item) => item.name.toLowerCase().includes(q));
+  }, [messages, currentMember, activeMembers, memberMap, threadSearch, t]);
+
+  const activePartner = activeThread === 'group' ? null : memberMap.get(activeThread) ?? null;
+
   const visibleMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return messages;
     return messages.filter((m) => {
+      const inThread =
+        activeThread === 'group'
+          ? !m.recipient_id
+          : (m.sender_id === currentMember?.id && m.recipient_id === activeThread) ||
+            (m.sender_id === activeThread && m.recipient_id === currentMember?.id);
+      if (!inThread) return false;
+      if (!q) return true;
       if (m.is_deleted) return false;
       const senderName = memberMap.get(m.sender_id)?.display_name?.toLowerCase() ?? '';
       return m.body.toLowerCase().includes(q) || senderName.includes(q);
     });
-  }, [messages, searchQuery, memberMap]);
+  }, [messages, activeThread, currentMember?.id, searchQuery, memberMap]);
 
   return (
     <div
       ref={containerRef}
       style={boxHeight ? { height: `${boxHeight}px` } : undefined}
-      className="flex flex-col h-[calc(100dvh-15rem)] min-h-[320px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111520] shadow-sm overflow-hidden"
+      className="flex h-[calc(100dvh-15rem)] min-h-[320px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111520] shadow-sm overflow-hidden"
     >
-      {/* Messenger-style Compact Header (No Call Icons) */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#141926] shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#762BFF] to-indigo-600 text-white shadow-xs shrink-0">
-            <Users className="h-4 w-4" />
-            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#141926] bg-emerald-500" />
+      {/* Left Sidebar: Mess Group (pinned first) + Individual Member DMs */}
+      <aside
+        className={`${
+          mobileShowList ? 'flex w-full' : 'hidden md:flex md:w-72 lg:w-80'
+        } flex-col border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#141926] shrink-0`}
+      >
+        <div className="p-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              {t('Chats', 'চ্যাট')}
+            </h2>
+            <span className="text-[11px] text-slate-400">
+              {activeMembers.length} {t('members', 'সদস্য')}
+            </span>
           </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-              {settings.mess_name || 'MESSFLOW'} · {t('Group Chat', 'গ্রুপ চ্যাট')}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {activeMembers.length} {t('active members', 'সক্রিয় সদস্য')} ·{' '}
-              {t(`${editWindowMinutes}m edit`, `${editWindowMinutes} মি. এডিট`)}
-            </div>
+          <div className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5">
+            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              value={threadSearch}
+              onChange={(e) => setThreadSearch(e.target.value)}
+              placeholder={t('Search Messenger...', 'মেসেঞ্জার খুঁজুন...')}
+              className="w-full bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+            />
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setSearchOpen((v) => !v);
-              setSearchQuery('');
-            }}
-            className={`p-2 rounded-full transition-colors ${
-              searchOpen
-                ? 'bg-violet-100 text-[#762BFF] dark:bg-violet-950/60 dark:text-violet-300'
-                : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-            }`}
-            title={t('Search messages', 'মেসেজ খুঁজুন')}
-          >
-            <Search className="h-4 w-4" />
-          </button>
+        <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+          {threadList.map((th) => {
+            const isSelected = activeThread === th.id;
+            return (
+              <button
+                key={th.id}
+                type="button"
+                onClick={() => selectThread(th.id)}
+                className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                  isSelected
+                    ? 'bg-violet-100/80 dark:bg-violet-950/60'
+                    : 'hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                {th.isGroup ? (
+                  <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#762BFF] to-indigo-600 text-white shadow-xs">
+                    <Users className="h-4 w-4" />
+                    <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#141926] bg-emerald-500" />
+                  </div>
+                ) : (
+                  <MemberAvatar
+                    member={{
+                      display_name: th.member?.display_name ?? th.name,
+                      avatar_url: th.member?.avatar_url,
+                    }}
+                    size="md"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {th.name}
+                    </span>
+                    {th.isGroup && (
+                      <span className="rounded-full bg-[#762BFF]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#762BFF] dark:text-violet-300">
+                        {t('Group', 'গ্রুপ')}
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={`truncate text-[11px] ${
+                      th.unread > 0
+                        ? 'font-semibold text-slate-900 dark:text-slate-100'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {th.preview}
+                  </p>
+                </div>
+                {th.unread > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#762BFF] px-1 text-[10px] font-bold text-white shrink-0">
+                    {th.unread}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </aside>
+
+      {/* Right Main Conversation Pane */}
+      <div className={`${mobileShowList ? 'hidden md:flex' : 'flex'} flex-1 flex-col min-w-0`}>
+        {/* Messenger-style Compact Header (No Call Icons) */}
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#141926] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileShowList(true)}
+              className="md:hidden p-1.5 -ml-1 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label={t('All chats', 'সব চ্যাট')}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            {activePartner ? (
+              <MemberAvatar
+                member={{
+                  display_name: activePartner.display_name,
+                  avatar_url: activePartner.avatar_url,
+                }}
+                size="sm"
+              />
+            ) : (
+              <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#762BFF] to-indigo-600 text-white shadow-xs shrink-0">
+                <Users className="h-4 w-4" />
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#141926] bg-emerald-500" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {activePartner
+                  ? activePartner.display_name
+                  : `${settings.mess_name || 'MESSFLOW'} · ${t('Group Chat', 'গ্রুপ চ্যাট')}`}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                {activePartner ? (
+                  <>
+                    <Lock className="h-2.5 w-2.5" />
+                    {t('Private Direct Message', 'ব্যক্তিগত চ্যাট')} ·{' '}
+                    {t(`${editWindowMinutes}m edit`, `${editWindowMinutes} মি. এডিট`)}
+                  </>
+                ) : (
+                  <>
+                    {activeMembers.length} {t('active members', 'সক্রিয় সদস্য')} ·{' '}
+                    {t(`${editWindowMinutes}m edit`, `${editWindowMinutes} মি. এডিট`)}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                setSearchQuery('');
+              }}
+              className={`p-2 rounded-full transition-colors ${
+                searchOpen
+                  ? 'bg-violet-100 text-[#762BFF] dark:bg-violet-950/60 dark:text-violet-300'
+                  : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+              }`}
+              title={t('Search messages', 'মেসেজ খুঁজুন')}
+            >
+              <Search className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
 
       {/* Optional Inline Search Bar */}
       {searchOpen && (
@@ -840,6 +1060,7 @@ export function GroupMessenger({ members, settings, onUnreadChange }: GroupMesse
         confirmLabel={t('Delete', 'মুছে ফেলুন')}
         variant="danger"
       />
+      </div>
     </div>
   );
 }

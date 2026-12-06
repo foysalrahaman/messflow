@@ -15,6 +15,7 @@ import {
   Search,
   Settings,
   UserCheck,
+  Users,
   Utensils,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -112,23 +113,76 @@ export function MessengerHeaderButton({
   const chatQuery = useQuery({
     queryKey: ['header-chat-preview', currentMember?.id, open],
     enabled: Boolean(currentMember && open),
-    queryFn: () => repository.listChatMessages(30),
+    queryFn: () => repository.listChatMessages(150),
   });
 
-  const recentMessages = useMemo(() => {
-    const list = [...(chatQuery.data ?? [])].filter((m) => !m.is_deleted).reverse();
-    const q = search.trim().toLowerCase();
-    return list.filter((m) => {
-      const unread =
-        currentMember != null &&
+  const threads = useMemo(() => {
+    if (!currentMember) return [];
+    const allMsgs = (chatQuery.data ?? []).filter((m) => !m.is_deleted);
+
+    const groupMsgs = allMsgs.filter((m) => !m.recipient_id);
+    const lastGroupMsg = groupMsgs[groupMsgs.length - 1];
+    const groupUnread = groupMsgs.filter(
+      (m) =>
         m.sender_id !== currentMember.id &&
-        !(m.read_by_member_ids ?? []).includes(currentMember.id);
-      if (filter === 'unread' && !unread) return false;
+        !(m.read_by_member_ids ?? []).includes(currentMember.id),
+    ).length;
+
+    const result: Array<{
+      id: string;
+      name: string;
+      subtitle: string;
+      time: string | null;
+      unreadCount: number;
+      isGroup: boolean;
+      member?: Member;
+    }> = [
+      {
+        id: 'group',
+        name: t('Mess Group & Community', 'মেস গ্রুপ ও কমিউনিটি'),
+        subtitle: lastGroupMsg
+          ? `${lastGroupMsg.sender_id === currentMember.id ? t('You', 'আপনি') : memberMap.get(lastGroupMsg.sender_id)?.display_name ?? '?'}: ${lastGroupMsg.body}`
+          : t('Group chat, polls & mess updates', 'গ্রুপ চ্যাট, পোল ও মেস আপডেট'),
+        time: lastGroupMsg ? formatRelativeTime(lastGroupMsg.created_at) : null,
+        unreadCount: groupUnread,
+        isGroup: true,
+      },
+    ];
+
+    const others = members.filter((m) => m.is_active && m.id !== currentMember.id);
+    for (const m of others) {
+      const dmMsgs = allMsgs.filter(
+        (msg) =>
+          (msg.sender_id === currentMember.id && msg.recipient_id === m.id) ||
+          (msg.sender_id === m.id && msg.recipient_id === currentMember.id),
+      );
+      const lastDm = dmMsgs[dmMsgs.length - 1];
+      const dmUnread = dmMsgs.filter(
+        (msg) =>
+          msg.sender_id === m.id &&
+          !(msg.read_by_member_ids ?? []).includes(currentMember.id),
+      ).length;
+
+      result.push({
+        id: m.id,
+        name: m.display_name,
+        subtitle: lastDm
+          ? `${lastDm.sender_id === currentMember.id ? t('You: ', 'আপনি: ') : ''}${lastDm.body}`
+          : t(`Message ${m.display_name}`, `${m.display_name}-কে মেসেজ দিন`),
+        time: lastDm ? formatRelativeTime(lastDm.created_at) : null,
+        unreadCount: dmUnread,
+        isGroup: false,
+        member: m,
+      });
+    }
+
+    const q = search.trim().toLowerCase();
+    return result.filter((item) => {
+      if (filter === 'unread' && item.unreadCount === 0) return false;
       if (!q) return true;
-      const senderName = memberMap.get(m.sender_id)?.display_name?.toLowerCase() ?? '';
-      return m.body.toLowerCase().includes(q) || senderName.includes(q);
+      return item.name.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
     });
-  }, [chatQuery.data, currentMember, filter, search, memberMap]);
+  }, [chatQuery.data, currentMember, members, memberMap, filter, search, t]);
 
   return (
     <div ref={wrapRef} className="relative">
@@ -201,55 +255,59 @@ export function MessengerHeaderButton({
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
-            {recentMessages.length === 0 ? (
+            {threads.length === 0 ? (
               <p className="py-8 text-center text-xs text-slate-500">
-                {t('No recent messages', 'সাম্প্রতিক কোনো মেসেজ নেই')}
+                {t('No matching conversations', 'কোনো চ্যাট পাওয়া যায়নি')}
               </p>
             ) : (
-              recentMessages.slice(0, 12).map((msg) => {
-                const sender = memberMap.get(msg.sender_id);
-                const isOwn = currentMember?.id === msg.sender_id;
-                const isUnread =
-                  !isOwn &&
-                  currentMember != null &&
-                  !(msg.read_by_member_ids ?? []).includes(currentMember.id);
-
-                return (
-                  <button
-                    key={msg.id}
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      navigate('/communication?tab=messages');
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-                  >
+              threads.map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate(`/communication?tab=messages&thread=${encodeURIComponent(th.id)}`);
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                >
+                  {th.isGroup ? (
+                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#762BFF] to-indigo-600 text-white shadow-xs">
+                      <Users className="h-4 w-4" />
+                      <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[#181C28] bg-emerald-500" />
+                    </div>
+                  ) : (
                     <MemberAvatar
                       member={{
-                        display_name: sender?.display_name ?? '?',
-                        avatar_url: sender?.avatar_url,
+                        display_name: th.member?.display_name ?? th.name,
+                        avatar_url: th.member?.avatar_url,
                       }}
                       size="sm"
                     />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {sender?.display_name ?? t('Member', 'সদস্য')}
-                      </div>
-                      <div
-                        className={`text-xs truncate ${
-                          isUnread
-                            ? 'font-semibold text-slate-900 dark:text-slate-100'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {isOwn ? `${t('You', 'আপনি')}: ` : ''}
-                        {msg.body} · {formatRelativeTime(msg.created_at)}
-                      </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {th.name}
+                      </span>
+                      {th.time && (
+                        <span className="text-[10px] text-slate-400 shrink-0">{th.time}</span>
+                      )}
                     </div>
-                    {isUnread && <span className="h-2.5 w-2.5 rounded-full bg-[#762BFF] shrink-0" />}
-                  </button>
-                );
-              })
+                    <div
+                      className={`text-xs truncate ${
+                        th.unreadCount > 0
+                          ? 'font-semibold text-slate-900 dark:text-slate-100'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {th.subtitle}
+                    </div>
+                  </div>
+                  {th.unreadCount > 0 && (
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#762BFF] shrink-0" />
+                  )}
+                </button>
+              ))
             )}
           </div>
 
@@ -287,6 +345,7 @@ export function NotificationsHeaderBell({
 
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [showPrevious, setShowPrevious] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useClickOutside(wrapRef, open, () => setOpen(false));
@@ -431,8 +490,15 @@ export function NotificationsHeaderBell({
 
   const filteredItems = useMemo(() => {
     const list = feedQuery.data ?? [];
-    return filter === 'unread' ? list.filter((i) => i.isUnread) : list;
-  }, [feedQuery.data, filter]);
+    const byTab = filter === 'unread' ? list.filter((i) => i.isUnread) : list;
+    return showPrevious ? byTab : byTab.slice(0, 8);
+  }, [feedQuery.data, filter, showPrevious]);
+
+  const hasMorePrevious = useMemo(() => {
+    const list = feedQuery.data ?? [];
+    const byTab = filter === 'unread' ? list.filter((i) => i.isUnread) : list;
+    return byTab.length > 8 && !showPrevious;
+  }, [feedQuery.data, filter, showPrevious]);
 
   const grouped = useMemo(() => {
     const buckets: Record<'new' | 'today' | 'yesterday' | 'earlier', UnifiedNotificationItem[]> = {
@@ -640,7 +706,16 @@ export function NotificationsHeaderBell({
             )}
           </div>
 
-          <div className="border-t border-slate-100 dark:border-slate-800 p-2 text-center">
+          <div className="border-t border-slate-100 dark:border-slate-800 p-2 flex flex-col gap-1">
+            {hasMorePrevious && (
+              <button
+                type="button"
+                onClick={() => setShowPrevious(true)}
+                className="w-full rounded-xl bg-slate-100 dark:bg-slate-800 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              >
+                {t('See previous notifications', 'আগের নোটিফিকেশনগুলো দেখুন')}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -649,7 +724,7 @@ export function NotificationsHeaderBell({
               }}
               className="w-full rounded-xl py-1.5 text-xs font-semibold text-[#762BFF] dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/40"
             >
-              {t('See all in Communication Center', 'সব নোটিফিকেশন দেখুন')}
+              {t('Open Notification Center', 'নোটিফিকেশন সেন্টার খুলুন')}
             </button>
           </div>
         </div>

@@ -2468,17 +2468,21 @@ export class LocalMessRepository implements MessRepository {
   }
 
   async sendChatMessage(
-    input: { body: string; reply_to_id?: string | null },
+    input: { body: string; reply_to_id?: string | null; recipient_id?: string | null },
     actorMemberId: string,
   ): Promise<ChatMessage> {
     const actor = this.getActor(actorMemberId);
     if (!actor.is_active) throw new Error('Only active members can send messages.');
     if (!input.body.trim()) throw new Error('Message cannot be empty.');
+    if (input.recipient_id && input.recipient_id === actor.id) {
+      throw new Error('Cannot send a direct message to yourself.');
+    }
     const next = structuredClone(this.state);
     const now = nowIso();
     const msg: ChatMessage = {
       id: makeUuid(),
       sender_id: actor.id,
+      recipient_id: input.recipient_id ?? null,
       body: input.body,
       reply_to_id: input.reply_to_id ?? null,
       is_edited: false,

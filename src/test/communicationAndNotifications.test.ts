@@ -57,6 +57,16 @@ describe('Communication Center & Automated Notifications', () => {
     const deleted = await repo.deleteChatMessage(msg.id, sabbir.id);
     expect(deleted.is_deleted).toBe(true);
     expect(deleted.deleted_by).toBe(sabbir.id);
+
+    // 1-on-1 Direct Message between sabbir and arafat
+    const dm = await repo.sendChatMessage(
+      { body: 'Private check-in', recipient_id: arafat.id },
+      sabbir.id,
+    );
+    expect(dm.recipient_id).toBe(arafat.id);
+    await expect(
+      repo.sendChatMessage({ body: 'Self DM', recipient_id: sabbir.id }, sabbir.id),
+    ).rejects.toThrow();
   });
 
   it('supports announcements (admin publish, pin, replies, read tracking) and polls (proposal -> approval -> voting)', async () => {

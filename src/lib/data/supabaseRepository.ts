@@ -1105,11 +1105,16 @@ export class SupabaseMessRepository implements MessRepository {
     }));
   }
 
-  async sendChatMessage(input: { body: string; reply_to_id?: string | null }): Promise<ChatMessage> {
+  async sendChatMessage(input: {
+    body: string;
+    reply_to_id?: string | null;
+    recipient_id?: string | null;
+  }): Promise<ChatMessage> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_send_chat_message', {
       p_body: input.body,
       p_reply_to_id: input.reply_to_id ?? null,
+      p_recipient_id: input.recipient_id ?? null,
     });
     if (error) throw new Error(error.message);
     return { ...(data as ChatMessage), edits: [], reactions: [], read_by_member_ids: [(data as ChatMessage).sender_id] };
