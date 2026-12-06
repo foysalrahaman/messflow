@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnnouncementsTab } from '@/components/communication/AnnouncementsTab';
 import { GroupMessenger } from '@/components/communication/GroupMessenger';
-import { NotificationsTab } from '@/components/communication/NotificationsTab';
 import { PollsTab } from '@/components/communication/PollsTab';
 import { PageHeader, Tabs } from '@/components/ui/Primitives';
 import { useAuth } from '@/contexts/AuthContext';
@@ -10,7 +9,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { syncAutomatedNotificationsForMember } from '@/lib/notifications';
 import type { Member, MessSettings } from '@/types/domain';
 
-type CommTab = 'messages' | 'announcements' | 'polls' | 'notifications';
+type CommTab = 'messages' | 'announcements' | 'polls';
 
 export function CommunicationPage({
   monthId,
@@ -27,23 +26,21 @@ export function CommunicationPage({
 
   const initialTab = (searchParams.get('tab') as CommTab) || 'messages';
   const [activeTab, setActiveTab] = useState<CommTab>(
-    ['messages', 'announcements', 'polls', 'notifications'].includes(initialTab)
+    ['messages', 'announcements', 'polls'].includes(initialTab)
       ? initialTab
       : 'messages',
   );
 
   const [unreadChat, setUnreadChat] = useState(0);
   const [unreadAnnouncements, setUnreadAnnouncements] = useState(0);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [pendingPolls, setPendingPolls] = useState(0);
 
   const refreshCounts = useCallback(async () => {
     if (!currentMember) return;
     try {
-      const [msgs, anns, notifs, polls] = await Promise.all([
+      const [msgs, anns, polls] = await Promise.all([
         repository.listChatMessages(100),
         repository.listAnnouncements(),
-        repository.listInAppNotifications(currentMember.id, 50),
         repository.listPolls(),
       ]);
       setUnreadChat(
@@ -57,7 +54,6 @@ export function CommunicationPage({
       setUnreadAnnouncements(
         anns.filter((a) => !a.read_by_member_ids.includes(currentMember.id)).length,
       );
-      setUnreadNotifications(notifs.filter((n) => !n.is_read).length);
       setPendingPolls(polls.filter((p) => p.status === 'active').length);
     } catch {
       // ignore badge fetch errors
@@ -111,11 +107,6 @@ export function CommunicationPage({
             label: t('Polls', 'পোল'),
             count: pendingPolls > 0 ? pendingPolls : undefined,
           },
-          {
-            id: 'notifications',
-            label: t('Notifications', 'নোটিফিকেশন'),
-            count: unreadNotifications > 0 ? unreadNotifications : undefined,
-          },
         ]}
       />
 
@@ -133,14 +124,6 @@ export function CommunicationPage({
         />
       )}
       {activeTab === 'polls' && <PollsTab members={members} />}
-      {activeTab === 'notifications' && (
-        <NotificationsTab
-          monthId={monthId}
-          members={members}
-          settings={settings}
-          onUnreadChange={() => void refreshCounts()}
-        />
-      )}
     </div>
   );
 }

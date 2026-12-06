@@ -719,8 +719,8 @@ export function NotificationsHeaderBell({
             )}
           </div>
 
-          <div className="border-t border-slate-100 dark:border-slate-800 p-2 flex flex-col gap-1">
-            {hasMorePrevious && (
+          {hasMorePrevious && (
+            <div className="border-t border-slate-100 dark:border-slate-800 p-2">
               <button
                 type="button"
                 onClick={() => setShowPrevious(true)}
@@ -728,18 +728,8 @@ export function NotificationsHeaderBell({
               >
                 {t('See previous notifications', 'আগের নোটিফিকেশনগুলো দেখুন')}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate('/communication?tab=notifications');
-              }}
-              className="w-full rounded-xl py-1.5 text-xs font-semibold text-[#762BFF] dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/40"
-            >
-              {t('Open Notification Center', 'নোটিফিকেশন সেন্টার খুলুন')}
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       )}
     </div>
