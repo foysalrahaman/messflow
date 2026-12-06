@@ -179,8 +179,14 @@ export class SupabaseMessRepository implements MessRepository {
     return data as AccountingMonth;
   }
 
+  private purgedTrashOnce = false;
+
   async getMonthData(monthId: string): Promise<MonthDataBundle> {
     const supabase = getSupabaseClient();
+    if (!this.purgedTrashOnce) {
+      this.purgedTrashOnce = true;
+      void supabase.rpc('rpc_purge_expired_trash').then(() => {}, () => {});
+    }
     const month = await this.ensureMonth(monthId);
 
     const [

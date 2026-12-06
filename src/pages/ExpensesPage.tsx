@@ -1240,21 +1240,37 @@ export function ExpensesPage({
                   {
                     key: 'status',
                     header: 'Status',
-                    render: (e) => (
-                      <Badge
-                        tone={
-                          e.is_reversed
-                            ? 'rose'
-                            : e.approval_status === 'pending'
-                              ? 'amber'
-                              : e.approval_status === 'rejected'
+                    render: (e) => {
+                      const daysLeft =
+                        e.is_reversed && e.reversed_at
+                          ? Math.max(
+                              0,
+                              7 - Math.floor((Date.now() - Date.parse(e.reversed_at)) / 86_400_000),
+                            )
+                          : null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            tone={
+                              e.is_reversed
                                 ? 'rose'
-                                : 'emerald'
-                        }
-                      >
-                        {e.is_reversed ? 'Reversed' : e.approval_status}
-                      </Badge>
-                    ),
+                                : e.approval_status === 'pending'
+                                  ? 'amber'
+                                  : e.approval_status === 'rejected'
+                                    ? 'rose'
+                                    : 'emerald'
+                            }
+                          >
+                            {e.is_reversed ? 'Reversed' : e.approval_status}
+                          </Badge>
+                          {daysLeft !== null && (
+                            <span className="text-[10px] font-medium text-slate-400">
+                              {t(`${daysLeft}d auto-delete`, `${daysLeft} দিনে অটো-ডিলিট`)}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    },
                   },
                   {
                     key: 'amount',

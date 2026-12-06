@@ -571,7 +571,59 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(created);
   }
 
+  private purgeExpiredTrashInPlace(): void {
+    const cutoff = Date.now() - 7 * 86_400_000;
+    const openMonths = new Set(
+      this.state.months.filter((m) => m.status === 'open').map((m) => m.id),
+    );
+    const expiredExpIds = new Set(
+      this.state.expenses
+        .filter(
+          (e) =>
+            e.is_reversed &&
+            e.reversed_at &&
+            openMonths.has(e.month_id) &&
+            Date.parse(e.reversed_at) < cutoff,
+        )
+        .map((e) => e.id),
+    );
+    const expiredDepIds = new Set(
+      this.state.deposits
+        .filter(
+          (d) =>
+            d.is_reversed &&
+            d.reversed_at &&
+            openMonths.has(d.month_id) &&
+            Date.parse(d.reversed_at) < cutoff,
+        )
+        .map((d) => d.id),
+    );
+    if (expiredExpIds.size === 0 && expiredDepIds.size === 0) return;
+
+    const next = structuredClone(this.state);
+    if (expiredExpIds.size > 0) {
+      next.expenses = next.expenses.filter((e) => !expiredExpIds.has(e.id));
+      next.fundLedgerEntries = next.fundLedgerEntries.filter(
+        (f) => !(f.source_table === 'expenses' && expiredExpIds.has(f.source_id)),
+      );
+      next.memberLedgerEntries = next.memberLedgerEntries.filter(
+        (m) => !(m.source_table === 'expenses' && expiredExpIds.has(m.source_id)),
+      );
+    }
+    if (expiredDepIds.size > 0) {
+      next.deposits = next.deposits.filter((d) => !expiredDepIds.has(d.id));
+      next.fundLedgerEntries = next.fundLedgerEntries.filter(
+        (f) => !(f.source_table === 'deposits' && expiredDepIds.has(f.source_id)),
+      );
+      next.memberLedgerEntries = next.memberLedgerEntries.filter(
+        (m) => !(m.source_table === 'deposits' && expiredDepIds.has(m.source_id)),
+      );
+    }
+    this.save(next);
+  }
+
   async getMonthData(monthId: string): Promise<MonthDataBundle> {
+    this.purgeExpiredTrashInPlace();
     const month = await this.ensureMonth(monthId);
     return {
       month,

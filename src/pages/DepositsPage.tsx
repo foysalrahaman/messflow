@@ -507,11 +507,27 @@ export function DepositsPage({
               {
                 key: 'status',
                 header: 'Status',
-                render: (d) => (
-                  <Badge tone={d.is_reversed ? 'rose' : 'emerald'}>
-                    {d.is_reversed ? 'Reversed' : 'Posted'}
-                  </Badge>
-                ),
+                render: (d) => {
+                  const daysLeft =
+                    d.is_reversed && d.reversed_at
+                      ? Math.max(
+                          0,
+                          7 - Math.floor((Date.now() - Date.parse(d.reversed_at)) / 86_400_000),
+                        )
+                      : null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone={d.is_reversed ? 'rose' : 'emerald'}>
+                        {d.is_reversed ? 'Reversed' : 'Posted'}
+                      </Badge>
+                      {daysLeft !== null && (
+                        <span className="text-[10px] font-medium text-slate-400">
+                          {t(`${daysLeft}d auto-delete`, `${daysLeft} দিনে অটো-ডিলিট`)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                },
               },
               {
                 key: 'amount',
