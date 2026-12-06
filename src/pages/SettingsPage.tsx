@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Check, Download, Pencil, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import {
   AlertBanner,
   Badge,
@@ -27,6 +28,7 @@ const BILL_PRESETS = [
 
 export function SettingsPage() {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<'bills' | 'rules' | 'sheets' | 'audit'>('bills');
@@ -152,8 +154,11 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Settings, Audit & Backups"
-        subtitle="Configure accounting rules, Google Sheets reporting target, and system diagnostics"
+        title={t('Settings, Audit & Backups', 'সেটিংস, অডিট ও ব্যাকআপ')}
+        subtitle={t(
+          'Configure accounting rules, Google Sheets reporting target, and system diagnostics',
+          'হিসাবের নিয়ম, ফিক্সড বিল, গুগল শিট ও ব্যাকআপ সেটআপ করুন',
+        )}
       />
 
       {saveMsg && (
@@ -164,10 +169,10 @@ export function SettingsPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'bills', label: 'Fixed Monthly Bills' },
-          { id: 'rules', label: 'Accounting Rules' },
-          { id: 'sheets', label: 'Google Sheets Target' },
-          { id: 'audit', label: 'Audit, Backup & Health' },
+          { id: 'bills', label: t('Fixed Monthly Bills', 'মাসিক ফিক্সড বিল') },
+          { id: 'rules', label: t('Accounting Rules', 'হিসাবের নিয়ম') },
+          { id: 'sheets', label: t('Google Sheets Target', 'গুগল শিট সেটিংস') },
+          { id: 'audit', label: t('Audit, Backup & Health', 'অডিট ও ব্যাকআপ') },
         ]}
       />
 

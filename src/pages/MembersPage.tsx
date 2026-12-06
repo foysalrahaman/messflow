@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import { Badge, Button, Card, EmptyState, FieldLabel, MemberAvatar, Modal, Tabs } from '@/components/ui/Primitives';
 import { GuestsPage } from '@/pages/GuestsPage';
@@ -267,6 +268,7 @@ export function MembersPage({
   const resolvedMonthId = activeMonthId ?? getCurrentMonthId();
   const [memberTab, setMemberTab] = useState<'permanent' | 'guests'>('permanent');
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
@@ -438,9 +440,14 @@ export function MembersPage({
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Members</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            {t('Members', 'মেম্বার')}
+          </h1>
           <p className="text-xs text-slate-500">
-            Manage permanent apartment members, roles, active status, and individual ledgers.
+            {t(
+              'Manage permanent apartment members, roles, active status, and individual ledgers.',
+              'মেম্বার, রোল, সক্রিয়/নিষ্ক্রিয় অবস্থা ও ব্যক্তিগত হিসাব পরিচালনা করুন।',
+            )}
           </p>
         </div>
 
@@ -453,7 +460,7 @@ export function MembersPage({
               }}
             >
               <Plus className="h-4 w-4" />
-              Add Member
+              {t('Add Member', 'মেম্বার যোগ করুন')}
             </Button>
           </RoleGuard>
         )}
@@ -463,8 +470,8 @@ export function MembersPage({
         value={memberTab}
         onChange={setMemberTab}
         items={[
-          { id: 'permanent', label: 'Permanent Members', count: members.length },
-          { id: 'guests', label: 'Guest Members / Add Guest' },
+          { id: 'permanent', label: t('Permanent Members', 'স্থায়ী মেম্বার'), count: members.length },
+          { id: 'guests', label: t('Guest Members / Add Guest', 'গেস্ট মেম্বার / গেস্ট যোগ') },
         ]}
       />
 

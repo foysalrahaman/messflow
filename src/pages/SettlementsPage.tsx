@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AlertTriangle, CheckCircle2, Lock, Scale } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
   AlertBanner,
@@ -178,6 +179,7 @@ export function SettlementsPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
@@ -276,11 +278,11 @@ export function SettlementsPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Monthly Settlement & Closing"
-        subtitle={`${activeMonthId} · Central Mess Fund acts as the settlement intermediary`}
+        title={t('Monthly Settlement & Closing', 'মাসিক নিষ্পত্তি ও ক্লোজিং')}
+        subtitle={`${activeMonthId} · ${t('Central Mess Fund acts as the settlement intermediary', 'সেন্ট্রাল মেস ফান্ডের মাধ্যমে মাসিক হিসাব নিষ্পত্তি')}`}
         badge={
           <Badge tone={isClosed ? 'slate' : 'emerald'}>
-            {isClosed ? 'Closed & Locked' : 'Open Month'}
+            {isClosed ? t('Closed & Locked', 'ক্লোজড ও লক') : t('Open Month', 'চলতি মাস')}
           </Badge>
         }
         actions={
@@ -291,7 +293,7 @@ export function SettlementsPage({
                 onClick={() => setCloseConfirmOpen(true)}
               >
                 <Lock className="h-4 w-4" />
-                Close Month & Carry Forward
+                {t('Close Month & Carry Forward', 'মাস ক্লোজ ও ক্যারি ফরওয়ার্ড')}
               </Button>
             </RoleGuard>
           )
@@ -315,15 +317,15 @@ export function SettlementsPage({
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
-            <StatCard label="Live Mill Rate" value={formatBdt(report.liveMillRatePaisa)} />
-            <StatCard label="Central Fund Balance" value={formatBdt(report.fundSummary.currentFundBalancePaisa)} highlighted />
+            <StatCard label={t('Live Mill Rate', 'লাইভ মিল রেট')} value={formatBdt(report.liveMillRatePaisa)} />
+            <StatCard label={t('Central Fund Balance', 'সেন্ট্রাল ফান্ড ব্যালেন্স')} value={formatBdt(report.fundSummary.currentFundBalancePaisa)} highlighted />
             <StatCard
-              label="Members Owing Fund"
+              label={t('Members Owing Fund', 'মেসে টাকা দেবেন')}
               value={String(owesFund.length)}
               hint={formatBdt(owesFund.reduce((a, b) => a + Math.abs(b.netBalancePaisa), 0))}
             />
             <StatCard
-              label="Fund Owes Members"
+              label={t('Fund Owes Members', 'মেস থেকে পাবেন')}
               value={String(fundOwes.length)}
               hint={formatBdt(fundOwes.reduce((a, b) => a + b.netBalancePaisa, 0))}
             />

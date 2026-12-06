@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { Badge, Button, Card, CurrencyText, PageHeader, SkeletonRow, StatCard } from '@/components/ui/Primitives';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { computeMonthAccounting } from '@/lib/accounting';
@@ -18,6 +19,7 @@ export function HistoryPage({
   onSelectMonth: (monthId: string) => void;
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const allQuery = useQuery({
@@ -70,23 +72,26 @@ export function HistoryPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Monthly History"
-        subtitle="Independent calendar-accurate archive across all accounting months"
+        title={t('Monthly History', 'মাসিক ইতিহাস')}
+        subtitle={t(
+          'Independent calendar-accurate archive across all accounting months',
+          'প্রতিটি মাসের ক্যালেন্ডার-ভিত্তিক হিসাবের সংরক্ষণাগার',
+        )}
       />
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <StatCard
-          label="Tracked Months"
+          label={t('Tracked Months', 'মোট মাস')}
           value={String(rows.length)}
           icon={<History className="h-4 w-4" />}
         />
         <StatCard
-          label="Closed Months"
+          label={t('Closed Months', 'ক্লোজড মাস')}
           value={String(rows.filter((r) => r.status === 'closed').length)}
-          hint="Snapshots locked against direct edits"
+          hint={t('Snapshots locked against direct edits', 'ক্লোজ করা মাসের হিসাব লক থাকে')}
         />
         <StatCard
-          label="Open Months"
+          label={t('Open Months', 'চলতি মাস')}
           value={String(rows.filter((r) => r.status === 'open').length)}
         />
       </div>

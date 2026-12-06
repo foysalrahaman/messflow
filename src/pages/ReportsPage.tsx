@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Download, FileSpreadsheet, Printer } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
   AlertBanner,
@@ -58,6 +59,7 @@ export function ReportsPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [reportTab, setReportTab] = useState<ReportKind>('monthly');
@@ -246,17 +248,17 @@ export function ReportsPage({
     <div className="space-y-5">
       <div className="print:hidden">
         <PageHeader
-          title="Reports & Google Sheets Sync"
-          subtitle={`${activeMonthId} · ${calendarDays.length} calendar days · PostgreSQL remains primary source of truth`}
+          title={t('Reports & Google Sheets Sync', 'রিপোর্ট ও গুগল শিট সিঙ্ক')}
+          subtitle={`${activeMonthId} · ${calendarDays.length} ${t('calendar days · PostgreSQL remains primary source of truth', 'দিন · ডাটাবেস মূল উৎস হিসেবে সংরক্ষিত')}`}
           actions={
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => window.print()}>
                 <Printer className="h-4 w-4" />
-                Print / Save PDF
+                {t('Print / Save PDF', 'প্রিন্ট / PDF সেভ')}
               </Button>
               <Button variant="secondary" onClick={handleExportCsv} disabled={!data}>
                 <Download className="h-4 w-4" />
-                Export CSV
+                {t('Export CSV', 'CSV ডাউনলোড')}
               </Button>
             </div>
           }
@@ -268,14 +270,14 @@ export function ReportsPage({
           value={reportTab}
           onChange={setReportTab}
           items={[
-            { id: 'monthly', label: 'Monthly' },
-            { id: 'daily', label: 'Daily' },
-            { id: 'member', label: 'Member-Wise' },
-            { id: 'guest', label: 'Guests' },
-            { id: 'deposit', label: 'Deposits' },
-            { id: 'expense', label: 'Expenses' },
-            { id: 'fund', label: 'Fund' },
-            { id: 'settlement', label: 'Settlement' },
+            { id: 'monthly', label: t('Monthly', 'মাসিক') },
+            { id: 'daily', label: t('Daily', 'দৈনিক') },
+            { id: 'member', label: t('Member-Wise', 'মেম্বার ভিত্তিক') },
+            { id: 'guest', label: t('Guests', 'গেস্ট') },
+            { id: 'deposit', label: t('Deposits', 'জমা') },
+            { id: 'expense', label: t('Expenses', 'খরচ') },
+            { id: 'fund', label: t('Fund', 'ফান্ড') },
+            { id: 'settlement', label: t('Settlement', 'নিষ্পত্তি') },
           ]}
         />
       </div>

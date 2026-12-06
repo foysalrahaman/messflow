@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import {
   AlertBanner,
   Badge,
@@ -53,6 +54,7 @@ export function DashboardPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const [editingTarget, setEditingTarget] = useState(false);
@@ -558,17 +560,17 @@ export function DashboardPage({
                     <div className="space-y-2">
                       <StatCard
                         tone={isOverTarget ? 'rose' : isNearTarget ? 'peach' : 'blue'}
-                        label="Live Mill Rate"
+                        label={t('Live Mill Rate', 'লাইভ মিল রেট')}
                         value={formatBdt(report.liveMillRatePaisa)}
                         delta={
                           report.hasZeroMeals
-                            ? 'No meals yet'
+                            ? t('No meals yet', 'এখনো মিল নেই')
                             : isOverTarget
-                              ? `🚨 Over +${formatBdt(diffPaisa)}`
+                              ? t(`🚨 Over +${formatBdt(diffPaisa)}`, `🚨 টার্গেটের চেয়ে +${formatBdt(diffPaisa)} বেশি`)
                               : isNearTarget
-                                ? '⚠️ Near Target'
+                                ? t('⚠️ Near Target', '⚠️ টার্গেটের কাছাকাছি')
                                 : isUnderTarget
-                                  ? '✅ On Target'
+                                  ? t('✅ On Target', '✅ টার্গেটের মধ্যে')
                                   : millRateDeltaText ?? `${formatMealUnits(report.totalMealUnitsMilli)} meals`
                         }
                         deltaTone={
@@ -673,25 +675,25 @@ export function DashboardPage({
                 })()}
                 <StatCard
                   tone="mint"
-                  label="Current Fund Balance"
+                  label={t('Current Fund Balance', 'বর্তমান ফান্ড ব্যালেন্স')}
                   value={formatBdt(report.fundSummary.currentFundBalancePaisa)}
-                  delta={report.isBalanced ? 'Reconciled' : 'Check pool'}
+                  delta={report.isBalanced ? t('Reconciled', 'সমন্বিত') : t('Check pool', 'হিসাব দেখুন')}
                   deltaTone={report.isBalanced ? 'emerald' : 'amber'}
-                  hint={`Opening ${formatBdt(report.fundSummary.openingBalancePaisa)} · Reimb paid ${formatBdt(report.fundSummary.reimbursementsPaidPaisa)}`}
+                  hint={`${t('Opening', 'শুরু')} ${formatBdt(report.fundSummary.openingBalancePaisa)} · ${t('Reimb paid', 'ফেরত')} ${formatBdt(report.fundSummary.reimbursementsPaidPaisa)}`}
                   icon={<Landmark className="h-4 w-4 text-emerald-600" />}
                 />
                 <StatCard
                   tone="lavender"
-                  label="Monthly Deposits"
+                  label={t('Monthly Deposits', 'মাসিক জমা')}
                   value={formatBdt(report.fundSummary.totalDepositsPaisa)}
-                  hint={`${data?.deposits.filter((d) => !d.is_reversed).length ?? 0} posted deposits`}
+                  hint={`${data?.deposits.filter((d) => !d.is_reversed).length ?? 0} ${t('posted deposits', 'টি জমা')}`}
                   icon={<Wallet className="h-4 w-4 text-violet-600" />}
                 />
                 <StatCard
                   tone="peach"
-                  label="Monthly Expenses"
+                  label={t('Monthly Expenses', 'মাসিক খরচ')}
                   value={formatBdt(report.totalExpensesPaisa)}
-                  hint={`Food ${formatBdt(report.eligibleFoodExpensePaisa)} · Household ${formatBdt(report.householdExpensePaisa)}`}
+                  hint={`${t('Food', 'খাবার')} ${formatBdt(report.eligibleFoodExpensePaisa)} · ${t('Household', 'অন্যান্য')} ${formatBdt(report.householdExpensePaisa)}`}
                   icon={<Receipt className="h-4 w-4 text-orange-600" />}
                 />
               </div>
@@ -701,7 +703,9 @@ export function DashboardPage({
             <Card className="flex flex-col justify-between p-5 xl:col-span-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Daily Activity &amp; Trend</h2>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {t('Daily Activity & Trend', 'দৈনিক খরচ ও মিল ট্রেন্ড')}
+                  </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {analyticsMode === 'spend' && (
                       <>
@@ -902,7 +906,7 @@ export function DashboardPage({
                 to="/meals"
                 className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-1 text-xs font-semibold text-violet-700 shadow-2xs transition hover:bg-violet-100"
               >
-                Edit daily meals →
+                {t('Edit daily meals →', 'দৈনিক মিল এডিট করুন →')}
               </Link>
             </div>
             {mealSaveError && (

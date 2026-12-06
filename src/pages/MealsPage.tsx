@@ -288,23 +288,23 @@ export function MealsPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Daily Meals"
-        subtitle={`${activeMonthId} · ${calendarDays.length} calendar days · Breakfast, Lunch & Dinner`}
+        title={t('Daily Meals', 'দৈনিক মিল')}
+        subtitle={`${activeMonthId} · ${calendarDays.length} ${t('calendar days · Breakfast, Lunch & Dinner', 'দিন · সকাল, দুপুর ও রাতের খাবার')}`}
         badge={
           <div className="flex items-center gap-1.5">
             <Badge tone={isClosed ? 'slate' : 'emerald'}>
-              {isClosed ? 'Month Closed (Read-only)' : 'Open Month'}
+              {isClosed ? t('Month Closed (Read-only)', 'মাস ক্লোজড') : t('Open Month', 'চলতি মাস')}
             </Badge>
             <Badge tone={isSaving ? 'amber' : 'teal'}>
               {isSaving ? (
                 <>
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  Saving...
+                  {t('Saving...', 'সেভ হচ্ছে...')}
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="h-3 w-3" />
-                  Saved
+                  {t('Saved', 'সেভ হয়েছে')}
                 </>
               )}
             </Badge>
@@ -326,21 +326,21 @@ export function MealsPage({
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <StatCard
-          label="Regular Member Meals"
+          label={t('Regular Member Meals', 'মেম্বারদের নিয়মিত মিল')}
           value={formatMealUnits(summary.totalRegularMilli)}
-          hint="Sum of active Breakfast, Lunch & Dinner"
+          hint={t('Sum of active Breakfast, Lunch & Dinner', 'সকাল, দুপুর ও রাতের মোট মিল')}
           icon={<CalendarDays className="h-4 w-4" />}
         />
         <StatCard
-          label="Hosted Guest Meals"
+          label={t('Hosted Guest Meals', 'গেস্ট মিল')}
           value={formatMealUnits(summary.totalGuestMilli)}
-          hint="Separately tracked & charged to host"
+          hint={t('Separately tracked & charged to host', 'আলাদাভাবে হোস্টের হিসাবে যোগ হয়')}
           icon={<UserPlus className="h-4 w-4" />}
         />
         <StatCard
-          label="Total Mess Meal Units"
+          label={t('Total Mess Meal Units', 'মোট মেস মিল ইউনিট')}
           value={formatMealUnits(summary.totalCombinedMilli)}
-          hint="Regular + Guest units for mill rate"
+          hint={t('Regular + Guest units for mill rate', 'মিল রেটের জন্য মোট ইউনিট')}
           highlighted
         />
       </div>

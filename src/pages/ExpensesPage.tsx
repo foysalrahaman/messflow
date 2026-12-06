@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Ban, Check, Eye, Paperclip, Pencil, Plus, Receipt, Search, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
   AlertBanner,
@@ -849,6 +850,7 @@ export function ExpensesPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<'expenses' | 'reimbursements' | 'archived'>('expenses');
@@ -1016,11 +1018,11 @@ export function ExpensesPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Expenses & Reimbursements"
-        subtitle={`${activeMonthId} · Food expenses enter the Mill Rate; personal payments create reimbursement payables`}
+        title={t('Expenses & Reimbursements', 'খরচ ও রিইম্বার্সমেন্ট')}
+        subtitle={`${activeMonthId} · ${t('Food expenses enter the Mill Rate; personal payments create reimbursement payables', 'খাবারের খরচ মিল রেটে যোগ হয়; ব্যক্তিগত পেমেন্ট অ্যাকাউন্টে ক্রেডিট হয়')}`}
         badge={
           <Badge tone={isClosed ? 'slate' : 'emerald'}>
-            {isClosed ? 'Month Closed' : 'Open Month'}
+            {isClosed ? t('Month Closed', 'মাস ক্লোজড') : t('Open Month', 'চলতি মাস')}
           </Badge>
         }
         actions={
@@ -1032,7 +1034,7 @@ export function ExpensesPage({
               }}
             >
               <Plus className="h-4 w-4" />
-              Record Expense
+              {t('Record Expense', 'খরচ যোগ করুন')}
             </Button>
           )
         }
@@ -1080,20 +1082,20 @@ export function ExpensesPage({
       {accounting && (
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
           <StatCard
-            label="Food / Market Pool"
+            label={t('Food / Market Pool', 'খাবার / বাজার খরচ')}
             value={formatBdt(accounting.eligibleFoodExpensePaisa)}
-            hint="Included in Mill Rate"
+            hint={t('Included in Mill Rate', 'মিল রেটে অন্তর্ভুক্ত')}
             icon={<Receipt className="h-4 w-4" />}
           />
           <StatCard
-            label="Household & Utilities Pool"
+            label={t('Household & Utilities Pool', 'হাউসহোল্ড ও ইউটিলিটিজ')}
             value={formatBdt(accounting.householdExpensePaisa)}
-            hint="Allocated separately from Mill Rate"
+            hint={t('Allocated separately from Mill Rate', 'মিল রেটের বাইরে আলাদাভাবে বণ্টিত')}
           />
           <StatCard
-            label="Total Approved Expenses"
+            label={t('Total Approved Expenses', 'মোট অনুমোদিত খরচ')}
             value={formatBdt(accounting.totalExpensesPaisa)}
-            hint={`Central Fund paid: ${formatBdt(accounting.fundSummary.fundPaidExpensesPaisa)}`}
+            hint={`${t('Central Fund paid', 'মেস ফান্ড থেকে')}: ${formatBdt(accounting.fundSummary.fundPaidExpensesPaisa)}`}
             highlighted
           />
         </div>
@@ -1103,14 +1105,14 @@ export function ExpensesPage({
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'expenses', label: 'Expense Ledger', count: postedExpenses.length },
+          { id: 'expenses', label: t('Expense Ledger', 'খরচের খাতা'), count: postedExpenses.length },
           {
             id: 'reimbursements',
-            label: 'Reimbursement Payouts',
+            label: t('Reimbursement Payouts', 'টাকা ফেরত তালিকা'),
             count: data?.reimbursements.length ?? 0,
           },
           ...(isAdminOrManager
-            ? [{ id: 'archived' as const, label: 'Archived / Reversed', count: archivedExpenses.length }]
+            ? [{ id: 'archived' as const, label: t('Archived / Reversed', 'আর্কাইভ / বাতিল'), count: archivedExpenses.length }]
             : []),
         ]}
       />

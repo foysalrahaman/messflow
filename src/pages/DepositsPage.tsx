@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Ban, Pencil, Plus, RotateCcw, Search, Trash2, Wallet } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
   AlertBanner,
@@ -282,6 +283,7 @@ export function DepositsPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
@@ -369,11 +371,11 @@ export function DepositsPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Member Deposits"
-        subtitle={`${activeMonthId} · Every deposit credits both the Central Mess Fund and the member’s ledger`}
+        title={t('Member Deposits', 'মেম্বার ডিপোজিট (জমা)')}
+        subtitle={`${activeMonthId} · ${t('Every deposit credits both the Central Mess Fund and the member’s ledger', 'প্রতিটি জমা মেস ফান্ড এবং মেম্বারের ব্যক্তিগত হিসাবে যোগ হয়')}`}
         badge={
           <Badge tone={isClosed ? 'slate' : 'emerald'}>
-            {isClosed ? 'Month Closed' : 'Open Month'}
+            {isClosed ? t('Month Closed', 'মাস ক্লোজড') : t('Open Month', 'চলতি মাস')}
           </Badge>
         }
         actions={
@@ -386,7 +388,7 @@ export function DepositsPage({
                 }}
               >
                 <Plus className="h-4 w-4" />
-                Record Deposit
+                {t('Record Deposit', 'জমা যোগ করুন')}
               </Button>
             </RoleGuard>
           )
@@ -397,13 +399,13 @@ export function DepositsPage({
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <StatCard
-          label="Total Posted Deposits"
+          label={t('Total Posted Deposits', 'মোট জমা')}
           value={formatBdt(totalPostedPaisa)}
           icon={<Wallet className="h-4 w-4" />}
           highlighted
         />
-        <StatCard label="Active Transactions" value={String(postedDeposits.length)} />
-        <StatCard label="Reversed Entries" value={String(deposits.length - postedDeposits.length)} />
+        <StatCard label={t('Active Transactions', 'সক্রিয় লেনদেন')} value={String(postedDeposits.length)} />
+        <StatCard label={t('Reversed Entries', 'বাতিলকৃত এন্ট্রি')} value={String(deposits.length - postedDeposits.length)} />
       </div>
 
       <Card className="space-y-4 p-4">

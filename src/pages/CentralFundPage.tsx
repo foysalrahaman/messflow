@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Ban, Landmark, Plus, Search } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import {
   AlertBanner,
@@ -53,6 +54,7 @@ export function CentralFundPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<'ledger' | 'income'>('ledger');
@@ -163,11 +165,11 @@ export function CentralFundPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Central Mess Fund"
-        subtitle={`${activeMonthId} · Cash-on-hand ledger strictly separate from individual member balances`}
+        title={t('Central Mess Fund', 'সেন্ট্রাল মেস ফান্ড')}
+        subtitle={`${activeMonthId} · ${t('Cash-on-hand ledger strictly separate from individual member balances', 'হাতে থাকা নগদ টাকার হিসাব (মেম্বার ব্যালেন্স থেকে আলাদা)')}`}
         badge={
           <Badge tone={isClosed ? 'slate' : 'emerald'}>
-            {isClosed ? 'Month Closed' : 'Open Month'}
+            {isClosed ? t('Month Closed', 'মাস ক্লোজড') : t('Open Month', 'চলতি মাস')}
           </Badge>
         }
         actions={
@@ -180,7 +182,7 @@ export function CentralFundPage({
                 }}
               >
                 <Plus className="h-4 w-4" />
-                Record Other Income
+                {t('Record Other Income', 'অন্যান্য আয় যোগ করুন')}
               </Button>
             </RoleGuard>
           )
@@ -210,17 +212,17 @@ export function CentralFundPage({
           </Card>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <StatCard label="Opening Balance" value={formatBdt(fund.openingBalancePaisa)} />
-            <StatCard label="Total Deposits" value={formatBdt(fund.totalDepositsPaisa)} />
-            <StatCard label="Other Income" value={formatBdt(fund.totalOtherIncomePaisa)} />
+            <StatCard label={t('Opening Balance', 'শুরুর ব্যালেন্স')} value={formatBdt(fund.openingBalancePaisa)} />
+            <StatCard label={t('Total Deposits', 'মোট জমা')} value={formatBdt(fund.totalDepositsPaisa)} />
+            <StatCard label={t('Other Income', 'অন্যান্য আয়')} value={formatBdt(fund.totalOtherIncomePaisa)} />
             <StatCard
-              label="Total Expenses"
+              label={t('Total Expenses', 'মোট খরচ')}
               value={formatBdt(accounting.totalExpensesPaisa)}
-              hint={`Fund-paid: ${formatBdt(fund.fundPaidExpensesPaisa)}`}
+              hint={`${t('Fund-paid', 'ফান্ড থেকে')}: ${formatBdt(fund.fundPaidExpensesPaisa)}`}
             />
-            <StatCard label="Reimbursements Paid" value={formatBdt(fund.reimbursementsPaidPaisa)} />
+            <StatCard label={t('Reimbursements Paid', 'ফেরত প্রদান')} value={formatBdt(fund.reimbursementsPaidPaisa)} />
             <StatCard
-              label="Available Balance"
+              label={t('Available Balance', 'বর্তমান ব্যালেন্স')}
               value={formatBdt(fund.currentFundBalancePaisa)}
               highlighted
             />
@@ -232,7 +234,7 @@ export function CentralFundPage({
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'ledger', label: 'Fund Cash Ledger', count: data?.fundLedgerEntries.length ?? 0 },
+          { id: 'ledger', label: t('Fund Cash Ledger', 'ফান্ড ক্যাশ খাতা'), count: data?.fundLedgerEntries.length ?? 0 },
           { id: 'income', label: 'Other Income Entries', count: data?.otherIncomes.length ?? 0 },
         ]}
       />
