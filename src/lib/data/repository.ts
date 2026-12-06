@@ -1,7 +1,9 @@
 import type {
   AccountingMonth,
+  AnnouncementCategory,
   AuditLog,
   BillPayment,
+  ChatMessage,
   DeleteMemberResult,
   Deposit,
   Expense,
@@ -10,17 +12,23 @@ import type {
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
+  InAppNotification,
   MealEntry,
   MealSlot,
   Member,
   MemberJoinRequest,
   MemberLedgerEntry,
   MemberRole,
+  MessAnnouncement,
   MessNotice,
+  MessPoll,
   MessSettings,
   MonthlyClosing,
+  NotificationPreference,
+  NotificationType,
   PaymentMethod,
   PaymentSource,
+  PushSubscriptionRecord,
   RecurringBill,
   ReimbursementPayout,
   SettlementTransaction,
@@ -300,4 +308,110 @@ export interface MessRepository {
     },
     actorMemberId: string,
   ): Promise<Member>;
+
+  // Communication Center: Chat
+  listChatMessages(limit?: number): Promise<ChatMessage[]>;
+  sendChatMessage(
+    input: { body: string; reply_to_id?: string | null },
+    actorMemberId: string,
+  ): Promise<ChatMessage>;
+  editChatMessage(
+    messageId: string,
+    newBody: string,
+    actorMemberId: string,
+  ): Promise<ChatMessage>;
+  deleteChatMessage(messageId: string, actorMemberId: string): Promise<ChatMessage>;
+  toggleChatReaction(
+    messageId: string,
+    emoji: string,
+    actorMemberId: string,
+  ): Promise<void>;
+  markChatMessagesRead(messageIds: string[], memberId: string): Promise<void>;
+
+  // Communication Center: Announcements
+  listAnnouncements(): Promise<MessAnnouncement[]>;
+  createAnnouncement(
+    input: {
+      title: string;
+      body: string;
+      category: AnnouncementCategory;
+      is_pinned?: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<MessAnnouncement>;
+  updateAnnouncement(
+    id: string,
+    input: {
+      title?: string;
+      body?: string;
+      category?: AnnouncementCategory;
+      is_pinned?: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<MessAnnouncement>;
+  deleteAnnouncement(id: string, actorMemberId: string): Promise<void>;
+  markAnnouncementRead(announcementId: string, memberId: string): Promise<void>;
+  replyToAnnouncement(
+    announcementId: string,
+    message: string,
+    memberId: string,
+  ): Promise<MessAnnouncement>;
+
+  // Communication Center: Polls
+  listPolls(): Promise<MessPoll[]>;
+  createPoll(
+    input: {
+      question: string;
+      description?: string | null;
+      options: string[];
+      allow_multiple?: boolean;
+      is_anonymous?: boolean;
+      allow_vote_change?: boolean;
+      closes_at?: string | null;
+    },
+    actorMemberId: string,
+  ): Promise<MessPoll>;
+  reviewPoll(
+    pollId: string,
+    approve: boolean,
+    actorMemberId: string,
+    rejectionReason?: string | null,
+  ): Promise<MessPoll>;
+  castPollVote(
+    pollId: string,
+    optionIds: string[],
+    memberId: string,
+  ): Promise<void>;
+  closePoll(pollId: string, actorMemberId: string): Promise<MessPoll>;
+
+  // Automated Notifications & Preferences
+  listInAppNotifications(memberId: string, limit?: number): Promise<InAppNotification[]>;
+  createInAppNotification(input: {
+    member_id: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    link?: string | null;
+    dedup_key?: string | null;
+    metadata?: Record<string, unknown>;
+  }): Promise<InAppNotification | null>;
+  markNotificationsRead(memberId: string, notificationIds?: string[]): Promise<void>;
+  getNotificationPreferences(memberId: string): Promise<NotificationPreference>;
+  saveNotificationPreferences(
+    memberId: string,
+    prefs: Partial<Omit<NotificationPreference, 'member_id' | 'updated_at'>>,
+  ): Promise<NotificationPreference>;
+  savePushSubscription(
+    memberId: string,
+    sub: { endpoint: string; p256dh: string; auth: string; user_agent?: string | null },
+  ): Promise<PushSubscriptionRecord>;
+  removePushSubscription(memberId: string, endpoint: string): Promise<void>;
+  updateCommunicationSettings(
+    input: {
+      message_edit_window_minutes: number;
+      daily_meal_summary_enabled: boolean;
+      daily_meal_summary_hour: number;
+    },
+    actorMemberId: string,
+  ): Promise<MessSettings>;
 }

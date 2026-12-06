@@ -2,8 +2,13 @@ import { parseMonthId } from '@/lib/calendar';
 import { getSupabaseClient } from '@/lib/supabase';
 import type {
   AccountingMonth,
+  AnnouncementCategory,
+  AnnouncementReply,
   AuditLog,
   BillPayment,
+  ChatMessage,
+  ChatMessageEdit,
+  ChatMessageReaction,
   DeleteMemberResult,
   Deposit,
   Expense,
@@ -11,13 +16,21 @@ import type {
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
+  InAppNotification,
   MealEntry,
   MealSlot,
   Member,
   MemberJoinRequest,
+  MessAnnouncement,
   MessNotice,
+  MessPoll,
   MessSettings,
   MonthlyClosing,
+  NotificationPreference,
+  NotificationType,
+  PollOption,
+  PollVote,
+  PushSubscriptionRecord,
   RecurringBill,
   ReimbursementPayout,
   SettlementTransaction,
@@ -1042,5 +1055,462 @@ export class SupabaseMessRepository implements MessRepository {
     });
     if (error) throw new Error(error.message);
     return data as Member;
+  }
+
+  // ==========================================================================
+  // Communication Center: Chat
+  // ==========================================================================
+  async listChatMessages(limit = 200): Promise<ChatMessage[]> {
+    const supabase = getSupabaseClient();
+    const { data: msgs, error } = await supabase
+      .from('mess_chat_messages')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    const rows = ((msgs ?? []) as ChatMessage[]).reverse();
+    if (rows.length === 0) return [];
+
+    const ids = rows.map((m) => m.id);
+    const [editsRes, reactsRes, readsRes] = await Promise.all([
+      supabase.from('mess_message_edits').select('*').in('message_id', ids).order('edited_at', { ascending: true }),
+      supabase.from('mess_message_reactions').select('*').in('message_id', ids),
+      supabase.from('mess_message_reads').select('*').in('message_id', ids),
+    ]);
+
+    const editsByMsg = new Map<string, ChatMessageEdit[]>();
+    for (const e of (editsRes.data ?? []) as ChatMessageEdit[]) {
+      const arr = editsByMsg.get(e.message_id) ?? [];
+      arr.push(e);
+      editsByMsg.set(e.message_id, arr);
+    }
+    const reactsByMsg = new Map<string, ChatMessageReaction[]>();
+    for (const r of (reactsRes.data ?? []) as ChatMessageReaction[]) {
+      const arr = reactsByMsg.get(r.message_id) ?? [];
+      arr.push(r);
+      reactsByMsg.set(r.message_id, arr);
+    }
+    const readsByMsg = new Map<string, string[]>();
+    for (const rd of (readsRes.data ?? []) as { message_id: string; member_id: string }[]) {
+      const arr = readsByMsg.get(rd.message_id) ?? [];
+      arr.push(rd.member_id);
+      readsByMsg.set(rd.message_id, arr);
+    }
+
+    return rows.map((m) => ({
+      ...m,
+      edits: editsByMsg.get(m.id) ?? [],
+      reactions: reactsByMsg.get(m.id) ?? [],
+      read_by_member_ids: readsByMsg.get(m.id) ?? [],
+    }));
+  }
+
+  async sendChatMessage(input: { body: string; reply_to_id?: string | null }): Promise<ChatMessage> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_send_chat_message', {
+      p_body: input.body,
+      p_reply_to_id: input.reply_to_id ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return { ...(data as ChatMessage), edits: [], reactions: [], read_by_member_ids: [(data as ChatMessage).sender_id] };
+  }
+
+  async editChatMessage(messageId: string, newBody: string): Promise<ChatMessage> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_edit_chat_message', {
+      p_message_id: messageId,
+      p_new_body: newBody,
+    });
+    if (error) throw new Error(error.message);
+    return data as ChatMessage;
+  }
+
+  async deleteChatMessage(messageId: string): Promise<ChatMessage> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_delete_chat_message', {
+      p_message_id: messageId,
+    });
+    if (error) throw new Error(error.message);
+    return data as ChatMessage;
+  }
+
+  async toggleChatReaction(messageId: string, emoji: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.rpc('rpc_toggle_message_reaction', {
+      p_message_id: messageId,
+      p_emoji: emoji,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  async markChatMessagesRead(messageIds: string[]): Promise<void> {
+    if (messageIds.length === 0) return;
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.rpc('rpc_mark_messages_read', {
+      p_message_ids: messageIds,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  // ==========================================================================
+  // Communication Center: Announcements
+  // ==========================================================================
+  async listAnnouncements(): Promise<MessAnnouncement[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('mess_announcements')
+      .select('*')
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as Omit<MessAnnouncement, 'read_by_member_ids' | 'replies'>[];
+    if (rows.length === 0) return [];
+    const ids = rows.map((a) => a.id);
+    const [readsRes, repliesRes] = await Promise.all([
+      supabase.from('mess_announcement_reads').select('*').in('announcement_id', ids),
+      supabase.from('mess_announcement_replies').select('*').in('announcement_id', ids).order('created_at', { ascending: true }),
+    ]);
+    const readsMap = new Map<string, string[]>();
+    for (const r of (readsRes.data ?? []) as { announcement_id: string; member_id: string }[]) {
+      const arr = readsMap.get(r.announcement_id) ?? [];
+      arr.push(r.member_id);
+      readsMap.set(r.announcement_id, arr);
+    }
+    const repliesMap = new Map<string, AnnouncementReply[]>();
+    for (const rep of (repliesRes.data ?? []) as AnnouncementReply[]) {
+      const arr = repliesMap.get(rep.announcement_id) ?? [];
+      arr.push(rep);
+      repliesMap.set(rep.announcement_id, arr);
+    }
+    return rows.map((a) => ({
+      ...a,
+      read_by_member_ids: readsMap.get(a.id) ?? [],
+      replies: repliesMap.get(a.id) ?? [],
+    }));
+  }
+
+  async createAnnouncement(
+    input: { title: string; body: string; category: AnnouncementCategory; is_pinned?: boolean },
+    actorMemberId: string,
+  ): Promise<MessAnnouncement> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('mess_announcements')
+      .insert({
+        title: input.title.trim(),
+        body: input.body.trim(),
+        category: input.category,
+        is_pinned: Boolean(input.is_pinned),
+        created_by: actorMemberId,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return { ...(data as MessAnnouncement), read_by_member_ids: [actorMemberId], replies: [] };
+  }
+
+  async updateAnnouncement(
+    id: string,
+    input: { title?: string; body?: string; category?: AnnouncementCategory; is_pinned?: boolean },
+  ): Promise<MessAnnouncement> {
+    const supabase = getSupabaseClient();
+    const patch: Record<string, unknown> = { edited_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    if (input.title !== undefined) patch.title = input.title.trim();
+    if (input.body !== undefined) patch.body = input.body.trim();
+    if (input.category !== undefined) patch.category = input.category;
+    if (input.is_pinned !== undefined) patch.is_pinned = input.is_pinned;
+    const { data, error } = await supabase
+      .from('mess_announcements')
+      .update(patch)
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    const list = await this.listAnnouncements();
+    return list.find((a) => a.id === id) ?? { ...(data as MessAnnouncement), read_by_member_ids: [], replies: [] };
+  }
+
+  async deleteAnnouncement(id: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.from('mess_announcements').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  async markAnnouncementRead(announcementId: string, memberId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from('mess_announcement_reads')
+      .upsert({ announcement_id: announcementId, member_id: memberId }, { onConflict: 'announcement_id,member_id' });
+    if (error) throw new Error(error.message);
+  }
+
+  async replyToAnnouncement(announcementId: string, message: string, memberId: string): Promise<MessAnnouncement> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from('mess_announcement_replies')
+      .insert({ announcement_id: announcementId, member_id: memberId, message: message.trim() });
+    if (error) throw new Error(error.message);
+    await this.markAnnouncementRead(announcementId, memberId);
+    const list = await this.listAnnouncements();
+    const found = list.find((a) => a.id === announcementId);
+    if (!found) throw new Error('Announcement not found.');
+    return found;
+  }
+
+  // ==========================================================================
+  // Communication Center: Polls
+  // ==========================================================================
+  async listPolls(): Promise<MessPoll[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('mess_polls')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as Omit<MessPoll, 'options' | 'votes'>[];
+    if (rows.length === 0) return [];
+    const ids = rows.map((p) => p.id);
+    const [optsRes, votesRes] = await Promise.all([
+      supabase.from('mess_poll_options').select('*').in('poll_id', ids).order('sort_order', { ascending: true }),
+      supabase.from('mess_poll_votes').select('*').in('poll_id', ids),
+    ]);
+    const optsMap = new Map<string, PollOption[]>();
+    for (const o of (optsRes.data ?? []) as PollOption[]) {
+      const arr = optsMap.get(o.poll_id) ?? [];
+      arr.push(o);
+      optsMap.set(o.poll_id, arr);
+    }
+    const votesMap = new Map<string, PollVote[]>();
+    for (const v of (votesRes.data ?? []) as PollVote[]) {
+      const arr = votesMap.get(v.poll_id) ?? [];
+      arr.push(v);
+      votesMap.set(v.poll_id, arr);
+    }
+    const nowMs = Date.now();
+    return rows.map((p) => {
+      const isExpired = p.status === 'active' && p.closes_at && new Date(p.closes_at).getTime() <= nowMs;
+      return {
+        ...p,
+        status: isExpired ? ('closed' as const) : p.status,
+        options: optsMap.get(p.id) ?? [],
+        votes: votesMap.get(p.id) ?? [],
+      };
+    });
+  }
+
+  async createPoll(input: {
+    question: string;
+    description?: string | null;
+    options: string[];
+    allow_multiple?: boolean;
+    is_anonymous?: boolean;
+    allow_vote_change?: boolean;
+    closes_at?: string | null;
+  }): Promise<MessPoll> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_create_poll', {
+      p_question: input.question,
+      p_description: input.description ?? null,
+      p_options: input.options,
+      p_allow_multiple: Boolean(input.allow_multiple),
+      p_is_anonymous: Boolean(input.is_anonymous),
+      p_allow_vote_change: input.allow_vote_change ?? true,
+      p_closes_at: input.closes_at ?? null,
+    });
+    if (error) throw new Error(error.message);
+    const created = data as MessPoll;
+    const all = await this.listPolls();
+    return all.find((p) => p.id === created.id) ?? { ...created, options: [], votes: [] };
+  }
+
+  async reviewPoll(
+    pollId: string,
+    approve: boolean,
+    _actorMemberId: string,
+    rejectionReason?: string | null,
+  ): Promise<MessPoll> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_review_poll', {
+      p_poll_id: pollId,
+      p_approve: approve,
+      p_rejection_reason: rejectionReason ?? null,
+    });
+    if (error) throw new Error(error.message);
+    const updated = data as MessPoll;
+    const all = await this.listPolls();
+    return all.find((p) => p.id === updated.id) ?? { ...updated, options: [], votes: [] };
+  }
+
+  async castPollVote(pollId: string, optionIds: string[]): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.rpc('rpc_cast_poll_vote', {
+      p_poll_id: pollId,
+      p_option_ids: optionIds,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  async closePoll(pollId: string): Promise<MessPoll> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_close_poll', { p_poll_id: pollId });
+    if (error) throw new Error(error.message);
+    const updated = data as MessPoll;
+    const all = await this.listPolls();
+    return all.find((p) => p.id === updated.id) ?? { ...updated, options: [], votes: [] };
+  }
+
+  // ==========================================================================
+  // Automated Notifications & Preferences
+  // ==========================================================================
+  async listInAppNotifications(memberId: string, limit = 50): Promise<InAppNotification[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('in_app_notifications')
+      .select('*')
+      .eq('member_id', memberId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as InAppNotification[];
+  }
+
+  async createInAppNotification(input: {
+    member_id: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    link?: string | null;
+    dedup_key?: string | null;
+    metadata?: Record<string, unknown>;
+  }): Promise<InAppNotification | null> {
+    const supabase = getSupabaseClient();
+    if (input.dedup_key) {
+      const { data: existing } = await supabase
+        .from('in_app_notifications')
+        .select('id')
+        .eq('member_id', input.member_id)
+        .eq('dedup_key', input.dedup_key)
+        .maybeSingle();
+      if (existing) return null;
+    }
+    const { data, error } = await supabase
+      .from('in_app_notifications')
+      .insert({
+        member_id: input.member_id,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        link: input.link ?? null,
+        dedup_key: input.dedup_key ?? null,
+        metadata: input.metadata ?? {},
+      })
+      .select('*')
+      .single();
+    if (error) {
+      if (error.code === '23505') return null;
+      throw new Error(error.message);
+    }
+    return data as InAppNotification;
+  }
+
+  async markNotificationsRead(_memberId: string, notificationIds?: string[]): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.rpc('rpc_mark_notifications_read', {
+      p_notification_ids: notificationIds ?? null,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  async getNotificationPreferences(memberId: string): Promise<NotificationPreference> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('notification_preferences')
+      .select('*')
+      .eq('member_id', memberId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) return data as NotificationPreference;
+    return {
+      member_id: memberId,
+      in_app_enabled: true,
+      push_enabled: false,
+      bill_reminders_enabled: true,
+      daily_meal_summary_enabled: true,
+      chat_mentions_enabled: true,
+      announcements_enabled: true,
+      polls_enabled: true,
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  async saveNotificationPreferences(
+    memberId: string,
+    prefs: Partial<Omit<NotificationPreference, 'member_id' | 'updated_at'>>,
+  ): Promise<NotificationPreference> {
+    const supabase = getSupabaseClient();
+    const current = await this.getNotificationPreferences(memberId);
+    const payload = {
+      ...current,
+      ...prefs,
+      member_id: memberId,
+      updated_at: new Date().toISOString(),
+    };
+    const { data, error } = await supabase
+      .from('notification_preferences')
+      .upsert(payload, { onConflict: 'member_id' })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as NotificationPreference;
+  }
+
+  async savePushSubscription(
+    memberId: string,
+    sub: { endpoint: string; p256dh: string; auth: string; user_agent?: string | null },
+  ): Promise<PushSubscriptionRecord> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('push_subscriptions')
+      .upsert(
+        {
+          member_id: memberId,
+          endpoint: sub.endpoint,
+          p256dh: sub.p256dh,
+          auth: sub.auth,
+          user_agent: sub.user_agent ?? null,
+          is_active: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'endpoint' },
+      )
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PushSubscriptionRecord;
+  }
+
+  async removePushSubscription(memberId: string, endpoint: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from('push_subscriptions')
+      .delete()
+      .eq('member_id', memberId)
+      .eq('endpoint', endpoint);
+    if (error) throw new Error(error.message);
+  }
+
+  async updateCommunicationSettings(input: {
+    message_edit_window_minutes: number;
+    daily_meal_summary_enabled: boolean;
+    daily_meal_summary_hour: number;
+  }): Promise<MessSettings> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_update_communication_settings', {
+      p_message_edit_window_minutes: input.message_edit_window_minutes,
+      p_daily_meal_summary_enabled: input.daily_meal_summary_enabled,
+      p_daily_meal_summary_hour: input.daily_meal_summary_hour,
+    });
+    if (error) throw new Error(error.message);
+    return data as MessSettings;
   }
 }

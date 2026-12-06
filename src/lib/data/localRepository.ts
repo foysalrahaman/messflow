@@ -2,8 +2,10 @@ import { computeMonthAccounting } from '@/lib/accounting';
 import { getCurrentMonthId, getMonthStartEnd, parseMonthId, shiftMonthId } from '@/lib/calendar';
 import type {
   AccountingMonth,
+  AnnouncementCategory,
   AuditLog,
   BillPayment,
+  ChatMessage,
   DeleteMemberResult,
   Deposit,
   Expense,
@@ -11,14 +13,20 @@ import type {
   FundLedgerEntry,
   FundOtherIncome,
   GuestMealEntry,
+  InAppNotification,
   MealEntry,
   MealSlot,
   Member,
   MemberJoinRequest,
   MemberLedgerEntry,
+  MessAnnouncement,
   MessNotice,
+  MessPoll,
   MessSettings,
   MonthlyClosing,
+  NotificationPreference,
+  NotificationType,
+  PushSubscriptionRecord,
   RecurringBill,
   ReimbursementPayout,
   SettlementTransaction,
@@ -71,6 +79,12 @@ export interface LocalDbState {
   joinRequests?: MemberJoinRequest[];
   billPayments?: BillPayment[];
   extraCharges?: ExtraMemberCharge[];
+  chatMessages?: ChatMessage[];
+  announcements?: MessAnnouncement[];
+  polls?: MessPoll[];
+  inAppNotifications?: InAppNotification[];
+  notificationPreferences?: NotificationPreference[];
+  pushSubscriptions?: PushSubscriptionRecord[];
 }
 
 function nowIso(): string {
@@ -2443,5 +2457,562 @@ export class LocalMessRepository implements MessRepository {
     };
     this.save(next);
     return structuredClone(next.members[idx]);
+  }
+
+  // ==========================================================================
+  // Communication Center: Chat
+  // ==========================================================================
+  async listChatMessages(limit = 200): Promise<ChatMessage[]> {
+    const list = (this.state.chatMessages ?? []).slice(-limit);
+    return structuredClone(list);
+  }
+
+  async sendChatMessage(
+    input: { body: string; reply_to_id?: string | null },
+    actorMemberId: string,
+  ): Promise<ChatMessage> {
+    const actor = this.getActor(actorMemberId);
+    if (!actor.is_active) throw new Error('Only active members can send messages.');
+    if (!input.body.trim()) throw new Error('Message cannot be empty.');
+    const next = structuredClone(this.state);
+    const now = nowIso();
+    const msg: ChatMessage = {
+      id: makeUuid(),
+      sender_id: actor.id,
+      body: input.body,
+      reply_to_id: input.reply_to_id ?? null,
+      is_edited: false,
+      edited_at: null,
+      is_deleted: false,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: now,
+      updated_at: now,
+      edits: [],
+      reactions: [],
+      read_by_member_ids: [actor.id],
+    };
+    next.chatMessages = [...(next.chatMessages ?? []), msg];
+    this.save(next);
+    return structuredClone(msg);
+  }
+
+  async editChatMessage(
+    messageId: string,
+    newBody: string,
+    actorMemberId: string,
+  ): Promise<ChatMessage> {
+    const actor = this.getActor(actorMemberId);
+    if (!newBody.trim()) throw new Error('Message cannot be empty.');
+    const next = structuredClone(this.state);
+    const list = next.chatMessages ?? [];
+    const idx = list.findIndex((m) => m.id === messageId);
+    if (idx === -1) throw new Error('Message not found.');
+    const msg = list[idx];
+    if (msg.is_deleted) throw new Error('Deleted messages cannot be edited.');
+    if (msg.sender_id !== actor.id) throw new Error('Only the sender can edit this message.');
+    const windowMins = next.settings.message_edit_window_minutes ?? 5;
+    const elapsedMs = Date.now() - new Date(msg.created_at).getTime();
+    if (windowMins === 0 || elapsedMs > windowMins * 60_000) {
+      throw new Error(`Message edit window (${windowMins} minutes) has expired.`);
+    }
+    const now = nowIso();
+    const editRecord = {
+      id: makeUuid(),
+      message_id: msg.id,
+      previous_body: msg.body,
+      new_body: newBody,
+      edited_by: actor.id,
+      edited_at: now,
+    };
+    list[idx] = {
+      ...msg,
+      body: newBody,
+      is_edited: true,
+      edited_at: now,
+      updated_at: now,
+      edits: [...(msg.edits ?? []), editRecord],
+    };
+    next.chatMessages = list;
+    this.save(next);
+    return structuredClone(list[idx]);
+  }
+
+  async deleteChatMessage(messageId: string, actorMemberId: string): Promise<ChatMessage> {
+    const actor = this.getActor(actorMemberId);
+    const next = structuredClone(this.state);
+    const list = next.chatMessages ?? [];
+    const idx = list.findIndex((m) => m.id === messageId);
+    if (idx === -1) throw new Error('Message not found.');
+    const msg = list[idx];
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    if (msg.sender_id !== actor.id && !isPrivileged) {
+      throw new Error('You do not have permission to delete this message.');
+    }
+    const now = nowIso();
+    list[idx] = {
+      ...msg,
+      is_deleted: true,
+      deleted_at: now,
+      deleted_by: actor.id,
+      updated_at: now,
+    };
+    next.chatMessages = list;
+    this.save(next);
+    return structuredClone(list[idx]);
+  }
+
+  async toggleChatReaction(
+    messageId: string,
+    emoji: string,
+    actorMemberId: string,
+  ): Promise<void> {
+    const actor = this.getActor(actorMemberId);
+    const next = structuredClone(this.state);
+    const list = next.chatMessages ?? [];
+    const idx = list.findIndex((m) => m.id === messageId);
+    if (idx === -1) throw new Error('Message not found.');
+    const reactions = list[idx].reactions ?? [];
+    const existingIdx = reactions.findIndex(
+      (r) => r.member_id === actor.id && r.emoji === emoji,
+    );
+    if (existingIdx >= 0) {
+      reactions.splice(existingIdx, 1);
+    } else {
+      reactions.push({
+        id: makeUuid(),
+        message_id: messageId,
+        member_id: actor.id,
+        emoji,
+        created_at: nowIso(),
+      });
+    }
+    list[idx].reactions = reactions;
+    next.chatMessages = list;
+    this.save(next);
+  }
+
+  async markChatMessagesRead(messageIds: string[], memberId: string): Promise<void> {
+    if (messageIds.length === 0) return;
+    const idSet = new Set(messageIds);
+    const next = structuredClone(this.state);
+    let changed = false;
+    next.chatMessages = (next.chatMessages ?? []).map((m) => {
+      if (!idSet.has(m.id)) return m;
+      const readers = m.read_by_member_ids ?? [];
+      if (readers.includes(memberId)) return m;
+      changed = true;
+      return { ...m, read_by_member_ids: [...readers, memberId] };
+    });
+    if (changed) this.save(next);
+  }
+
+  // ==========================================================================
+  // Communication Center: Announcements
+  // ==========================================================================
+  async listAnnouncements(): Promise<MessAnnouncement[]> {
+    const list = [...(this.state.announcements ?? [])];
+    list.sort((a, b) => {
+      if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+      return b.created_at.localeCompare(a.created_at);
+    });
+    return structuredClone(list);
+  }
+
+  async createAnnouncement(
+    input: {
+      title: string;
+      body: string;
+      category: AnnouncementCategory;
+      is_pinned?: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<MessAnnouncement> {
+    this.assertAdminOrManager(actorMemberId);
+    if (!input.title.trim() || !input.body.trim()) {
+      throw new Error('Title and body are required.');
+    }
+    const next = structuredClone(this.state);
+    const now = nowIso();
+    const ann: MessAnnouncement = {
+      id: makeUuid(),
+      title: input.title.trim(),
+      body: input.body.trim(),
+      category: input.category,
+      is_pinned: Boolean(input.is_pinned),
+      created_by: actorMemberId,
+      edited_at: null,
+      created_at: now,
+      updated_at: now,
+      read_by_member_ids: [actorMemberId],
+      replies: [],
+    };
+    next.announcements = [ann, ...(next.announcements ?? [])];
+    this.save(next);
+    return structuredClone(ann);
+  }
+
+  async updateAnnouncement(
+    id: string,
+    input: {
+      title?: string;
+      body?: string;
+      category?: AnnouncementCategory;
+      is_pinned?: boolean;
+    },
+    actorMemberId: string,
+  ): Promise<MessAnnouncement> {
+    this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    const list = next.announcements ?? [];
+    const idx = list.findIndex((a) => a.id === id);
+    if (idx === -1) throw new Error('Announcement not found.');
+    const now = nowIso();
+    list[idx] = {
+      ...list[idx],
+      title: input.title !== undefined ? input.title.trim() : list[idx].title,
+      body: input.body !== undefined ? input.body.trim() : list[idx].body,
+      category: input.category ?? list[idx].category,
+      is_pinned: input.is_pinned !== undefined ? input.is_pinned : list[idx].is_pinned,
+      edited_at: now,
+      updated_at: now,
+    };
+    next.announcements = list;
+    this.save(next);
+    return structuredClone(list[idx]);
+  }
+
+  async deleteAnnouncement(id: string, actorMemberId: string): Promise<void> {
+    this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    next.announcements = (next.announcements ?? []).filter((a) => a.id !== id);
+    this.save(next);
+  }
+
+  async markAnnouncementRead(announcementId: string, memberId: string): Promise<void> {
+    const next = structuredClone(this.state);
+    const list = next.announcements ?? [];
+    const idx = list.findIndex((a) => a.id === announcementId);
+    if (idx === -1) return;
+    if (!list[idx].read_by_member_ids.includes(memberId)) {
+      list[idx].read_by_member_ids.push(memberId);
+      next.announcements = list;
+      this.save(next);
+    }
+  }
+
+  async replyToAnnouncement(
+    announcementId: string,
+    message: string,
+    memberId: string,
+  ): Promise<MessAnnouncement> {
+    if (!message.trim()) throw new Error('Reply cannot be empty.');
+    const next = structuredClone(this.state);
+    const list = next.announcements ?? [];
+    const idx = list.findIndex((a) => a.id === announcementId);
+    if (idx === -1) throw new Error('Announcement not found.');
+    list[idx].replies.push({
+      id: makeUuid(),
+      announcement_id: announcementId,
+      member_id: memberId,
+      message: message.trim(),
+      created_at: nowIso(),
+    });
+    if (!list[idx].read_by_member_ids.includes(memberId)) {
+      list[idx].read_by_member_ids.push(memberId);
+    }
+    next.announcements = list;
+    this.save(next);
+    return structuredClone(list[idx]);
+  }
+
+  // ==========================================================================
+  // Communication Center: Polls
+  // ==========================================================================
+  async listPolls(): Promise<MessPoll[]> {
+    const nowMs = Date.now();
+    const list = (this.state.polls ?? []).map((p) => {
+      if (p.status === 'active' && p.closes_at && new Date(p.closes_at).getTime() <= nowMs) {
+        return { ...p, status: 'closed' as const };
+      }
+      return p;
+    });
+    return structuredClone(list);
+  }
+
+  async createPoll(
+    input: {
+      question: string;
+      description?: string | null;
+      options: string[];
+      allow_multiple?: boolean;
+      is_anonymous?: boolean;
+      allow_vote_change?: boolean;
+      closes_at?: string | null;
+    },
+    actorMemberId: string,
+  ): Promise<MessPoll> {
+    const actor = this.getActor(actorMemberId);
+    if (!input.question.trim()) throw new Error('Poll question is required.');
+    const cleanOptions = input.options.map((o) => o.trim()).filter(Boolean);
+    if (cleanOptions.length < 2) throw new Error('At least 2 poll options are required.');
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    const next = structuredClone(this.state);
+    const now = nowIso();
+    const pollId = makeUuid();
+    const poll: MessPoll = {
+      id: pollId,
+      question: input.question.trim(),
+      description: input.description?.trim() || null,
+      status: isPrivileged ? 'active' : 'pending_approval',
+      allow_multiple: Boolean(input.allow_multiple),
+      is_anonymous: Boolean(input.is_anonymous),
+      allow_vote_change: input.allow_vote_change ?? true,
+      closes_at: input.closes_at || null,
+      created_by: actor.id,
+      approved_by: isPrivileged ? actor.id : null,
+      approved_at: isPrivileged ? now : null,
+      rejection_reason: null,
+      created_at: now,
+      updated_at: now,
+      options: cleanOptions.map((label, idx) => ({
+        id: makeUuid(),
+        poll_id: pollId,
+        label,
+        sort_order: idx,
+      })),
+      votes: [],
+    };
+    next.polls = [poll, ...(next.polls ?? [])];
+    this.save(next);
+    return structuredClone(poll);
+  }
+
+  async reviewPoll(
+    pollId: string,
+    approve: boolean,
+    actorMemberId: string,
+    rejectionReason?: string | null,
+  ): Promise<MessPoll> {
+    this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    const list = next.polls ?? [];
+    const idx = list.findIndex((p) => p.id === pollId);
+    if (idx === -1) throw new Error('Poll not found.');
+    const now = nowIso();
+    list[idx] = {
+      ...list[idx],
+      status: approve ? 'active' : 'rejected',
+      approved_by: actorMemberId,
+      approved_at: now,
+      rejection_reason: approve ? null : rejectionReason?.trim() || null,
+      updated_at: now,
+    };
+    next.polls = list;
+    this.save(next);
+    return structuredClone(list[idx]);
+  }
+
+  async castPollVote(
+    pollId: string,
+    optionIds: string[],
+    memberId: string,
+  ): Promise<void> {
+    if (optionIds.length === 0) throw new Error('Select at least one option.');
+    const next = structuredClone(this.state);
+    const list = next.polls ?? [];
+    const idx = list.findIndex((p) => p.id === pollId);
+    if (idx === -1) throw new Error('Poll not found.');
+    const poll = list[idx];
+    if (poll.status !== 'active') throw new Error('This poll is not active.');
+    if (poll.closes_at && Date.now() > new Date(poll.closes_at).getTime()) {
+      poll.status = 'closed';
+      next.polls = list;
+      this.save(next);
+      throw new Error('This poll has closed.');
+    }
+    if (!poll.allow_multiple && optionIds.length > 1) {
+      throw new Error('Multiple selections are not allowed for this poll.');
+    }
+    const hasVoted = poll.votes.some((v) => v.member_id === memberId);
+    if (hasVoted && !poll.allow_vote_change) {
+      throw new Error('Vote changes are not allowed on this poll.');
+    }
+    const now = nowIso();
+    const remaining = poll.votes.filter((v) => v.member_id !== memberId);
+    const added = optionIds.map((optId) => ({
+      id: makeUuid(),
+      poll_id: pollId,
+      option_id: optId,
+      member_id: memberId,
+      created_at: now,
+    }));
+    poll.votes = [...remaining, ...added];
+    next.polls = list;
+    this.save(next);
+  }
+
+  async closePoll(pollId: string, actorMemberId: string): Promise<MessPoll> {
+    const actor = this.getActor(actorMemberId);
+    const next = structuredClone(this.state);
+    const list = next.polls ?? [];
+    const idx = list.findIndex((p) => p.id === pollId);
+    if (idx === -1) throw new Error('Poll not found.');
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    if (list[idx].created_by !== actor.id && !isPrivileged) {
+      throw new Error('Only admin, manager, or poll creator can close this poll.');
+    }
+    list[idx] = { ...list[idx], status: 'closed', updated_at: nowIso() };
+    next.polls = list;
+    this.save(next);
+    return structuredClone(list[idx]);
+  }
+
+  // ==========================================================================
+  // Automated Notifications & Preferences
+  // ==========================================================================
+  async listInAppNotifications(memberId: string, limit = 50): Promise<InAppNotification[]> {
+    const list = (this.state.inAppNotifications ?? [])
+      .filter((n) => n.member_id === memberId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, limit);
+    return structuredClone(list);
+  }
+
+  async createInAppNotification(input: {
+    member_id: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    link?: string | null;
+    dedup_key?: string | null;
+    metadata?: Record<string, unknown>;
+  }): Promise<InAppNotification | null> {
+    const next = structuredClone(this.state);
+    const existingList = next.inAppNotifications ?? [];
+    if (
+      input.dedup_key &&
+      existingList.some((n) => n.member_id === input.member_id && n.dedup_key === input.dedup_key)
+    ) {
+      return null;
+    }
+    const notif: InAppNotification = {
+      id: makeUuid(),
+      member_id: input.member_id,
+      type: input.type,
+      title: input.title,
+      body: input.body,
+      link: input.link ?? null,
+      dedup_key: input.dedup_key ?? null,
+      metadata: input.metadata ?? {},
+      is_read: false,
+      read_at: null,
+      created_at: nowIso(),
+    };
+    next.inAppNotifications = [notif, ...existingList];
+    this.save(next);
+    return structuredClone(notif);
+  }
+
+  async markNotificationsRead(memberId: string, notificationIds?: string[]): Promise<void> {
+    const next = structuredClone(this.state);
+    const idSet = notificationIds ? new Set(notificationIds) : null;
+    const now = nowIso();
+    let changed = false;
+    next.inAppNotifications = (next.inAppNotifications ?? []).map((n) => {
+      if (n.member_id !== memberId || n.is_read) return n;
+      if (idSet && !idSet.has(n.id)) return n;
+      changed = true;
+      return { ...n, is_read: true, read_at: now };
+    });
+    if (changed) this.save(next);
+  }
+
+  async getNotificationPreferences(memberId: string): Promise<NotificationPreference> {
+    const found = (this.state.notificationPreferences ?? []).find(
+      (p) => p.member_id === memberId,
+    );
+    if (found) return structuredClone(found);
+    return {
+      member_id: memberId,
+      in_app_enabled: true,
+      push_enabled: false,
+      bill_reminders_enabled: true,
+      daily_meal_summary_enabled: true,
+      chat_mentions_enabled: true,
+      announcements_enabled: true,
+      polls_enabled: true,
+      updated_at: nowIso(),
+    };
+  }
+
+  async saveNotificationPreferences(
+    memberId: string,
+    prefs: Partial<Omit<NotificationPreference, 'member_id' | 'updated_at'>>,
+  ): Promise<NotificationPreference> {
+    const current = await this.getNotificationPreferences(memberId);
+    const updated: NotificationPreference = {
+      ...current,
+      ...prefs,
+      member_id: memberId,
+      updated_at: nowIso(),
+    };
+    const next = structuredClone(this.state);
+    const list = (next.notificationPreferences ?? []).filter((p) => p.member_id !== memberId);
+    next.notificationPreferences = [...list, updated];
+    this.save(next);
+    return structuredClone(updated);
+  }
+
+  async savePushSubscription(
+    memberId: string,
+    sub: { endpoint: string; p256dh: string; auth: string; user_agent?: string | null },
+  ): Promise<PushSubscriptionRecord> {
+    const next = structuredClone(this.state);
+    const now = nowIso();
+    const record: PushSubscriptionRecord = {
+      id: makeUuid(),
+      member_id: memberId,
+      endpoint: sub.endpoint,
+      p256dh: sub.p256dh,
+      auth: sub.auth,
+      user_agent: sub.user_agent ?? null,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+    };
+    const list = (next.pushSubscriptions ?? []).filter((s) => s.endpoint !== sub.endpoint);
+    next.pushSubscriptions = [...list, record];
+    this.save(next);
+    return structuredClone(record);
+  }
+
+  async removePushSubscription(memberId: string, endpoint: string): Promise<void> {
+    const next = structuredClone(this.state);
+    next.pushSubscriptions = (next.pushSubscriptions ?? []).filter(
+      (s) => !(s.member_id === memberId && s.endpoint === endpoint),
+    );
+    this.save(next);
+  }
+
+  async updateCommunicationSettings(
+    input: {
+      message_edit_window_minutes: number;
+      daily_meal_summary_enabled: boolean;
+      daily_meal_summary_hour: number;
+    },
+    actorMemberId: string,
+  ): Promise<MessSettings> {
+    this.assertAdmin(actorMemberId);
+    const next = structuredClone(this.state);
+    next.settings = {
+      ...next.settings,
+      message_edit_window_minutes: Math.max(0, Math.min(1440, input.message_edit_window_minutes)),
+      daily_meal_summary_enabled: input.daily_meal_summary_enabled,
+      daily_meal_summary_hour: Math.max(0, Math.min(23, input.daily_meal_summary_hour)),
+      updated_at: nowIso(),
+    };
+    this.save(next);
+    return structuredClone(next.settings);
   }
 }

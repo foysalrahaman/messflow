@@ -24,6 +24,9 @@ export interface MessSettings {
   daily_meal_cutoff_time: string | null;
   target_meal_rate_paisa?: number | null;
   google_sheet_id: string | null;
+  message_edit_window_minutes?: number;
+  daily_meal_summary_enabled?: boolean;
+  daily_meal_summary_hour?: number;
   updated_at: string;
 }
 
@@ -327,4 +330,154 @@ export interface ExtraMemberCharge {
   amount_paisa: number;
   created_by: string | null;
   created_at: string;
+}
+
+// ============================================================================
+// Communication Center & Automated Notifications (Phase 02–04)
+// ============================================================================
+
+export interface ChatMessageEdit {
+  id: string;
+  message_id: string;
+  previous_body: string;
+  new_body: string;
+  edited_by: string;
+  edited_at: string;
+}
+
+export interface ChatMessageReaction {
+  id: string;
+  message_id: string;
+  member_id: string;
+  emoji: string;
+  created_at: string;
+}
+
+export interface ChatMessageRead {
+  message_id: string;
+  member_id: string;
+  read_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender_id: string;
+  body: string;
+  reply_to_id: string | null;
+  is_edited: boolean;
+  edited_at: string | null;
+  is_deleted: boolean;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  created_at: string;
+  updated_at: string;
+  edits?: ChatMessageEdit[];
+  reactions?: ChatMessageReaction[];
+  read_by_member_ids?: string[];
+}
+
+export type AnnouncementCategory = 'general' | 'billing' | 'meals' | 'rules' | 'urgent';
+
+export interface AnnouncementReply {
+  id: string;
+  announcement_id: string;
+  member_id: string;
+  message: string;
+  created_at: string;
+}
+
+export interface MessAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  category: AnnouncementCategory;
+  is_pinned: boolean;
+  created_by: string;
+  edited_at: string | null;
+  created_at: string;
+  updated_at: string;
+  read_by_member_ids: string[];
+  replies: AnnouncementReply[];
+}
+
+export type PollStatus = 'pending_approval' | 'active' | 'closed' | 'rejected';
+
+export interface PollOption {
+  id: string;
+  poll_id: string;
+  label: string;
+  sort_order: number;
+}
+
+export interface PollVote {
+  id: string;
+  poll_id: string;
+  option_id: string;
+  member_id: string;
+  created_at: string;
+}
+
+export interface MessPoll {
+  id: string;
+  question: string;
+  description: string | null;
+  status: PollStatus;
+  allow_multiple: boolean;
+  is_anonymous: boolean;
+  allow_vote_change: boolean;
+  closes_at: string | null;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  options: PollOption[];
+  votes: PollVote[];
+}
+
+export type NotificationType =
+  | 'bill_reminder'
+  | 'daily_meal_summary'
+  | 'announcement'
+  | 'poll'
+  | 'chat'
+  | 'system';
+
+export interface NotificationPreference {
+  member_id: string;
+  in_app_enabled: boolean;
+  push_enabled: boolean;
+  bill_reminders_enabled: boolean;
+  daily_meal_summary_enabled: boolean;
+  chat_mentions_enabled: boolean;
+  announcements_enabled: boolean;
+  polls_enabled: boolean;
+  updated_at: string;
+}
+
+export interface InAppNotification {
+  id: string;
+  member_id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  link: string | null;
+  dedup_key: string | null;
+  metadata: Record<string, unknown>;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  member_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
