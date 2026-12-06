@@ -56,6 +56,12 @@ describe('Phase 09 — Complete QA, Security & Reliability Suite', () => {
     );
     await waitFor(() => {
       expect(screen.getByText(/Settings, Audit & Backups/i)).toBeTruthy();
+      expect(screen.getByRole('button', { name: /account menu/i })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
+
+    await waitFor(() => {
       expect(container.querySelector('#demo-actor-select')).toBeTruthy();
     });
 

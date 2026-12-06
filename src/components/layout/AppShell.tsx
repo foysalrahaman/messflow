@@ -20,7 +20,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PartyPopper,
-  Pencil,
   Receipt,
   Scale,
   Send,
@@ -42,6 +41,7 @@ import { AvatarCropper } from '@/components/AvatarCropper';
 import {
   MessengerHeaderButton,
   NotificationsHeaderBell,
+  ProfileHeaderMenu,
 } from '@/components/layout/HeaderPopovers';
 
 interface NavItem {
@@ -435,80 +435,6 @@ export function AppShell({
             );
           })}
         </nav>
-
-        <div className="border-t border-slate-200/70 p-3">
-          {currentMember && !sidebarCollapsed && (
-            <div className="rounded-2xl border border-slate-200/70 bg-white p-3 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  {currentMember.avatar_url ? (
-                    <img
-                      src={currentMember.avatar_url}
-                      alt={currentMember.display_name}
-                      className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-violet-200"
-                    />
-                  ) : (
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
-                      {currentMember.display_name.slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <span className="block truncate text-xs font-bold text-slate-800">
-                      {currentMember.display_name}
-                    </span>
-                    {currentMember.room_number && (
-                      <span className="block truncate text-[10px] text-slate-400">
-                        {currentMember.room_number}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <Badge tone={currentMember.role === 'admin' ? 'indigo' : 'slate'}>
-                  {currentMember.role}
-                </Badge>
-              </div>
-              {isDemoMode && members.length > 0 && (
-                <div className="mt-2">
-                  <label htmlFor="demo-actor-select" className="block text-[10px] text-slate-500">
-                    Preview Role
-                  </label>
-                  <select
-                    id="demo-actor-select"
-                    value={currentMember.id}
-                    onChange={(e) => void switchDemoMember(e.target.value)}
-                    className="mt-0.5 w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
-                  >
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.display_name} ({m.role})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2 w-full justify-start text-slate-600"
-                onClick={openProfileModal}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                My Profile
-              </Button>
-              {!isDemoMode && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mt-1 w-full justify-start text-slate-600"
-                  onClick={() => void signOut()}
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Sign out
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
       </aside>
 
       {/* Mobile Slide-Out Drawer */}
@@ -770,25 +696,12 @@ export function AppShell({
               totalBadgeCount={commUnreadCount + totalBadgeCount}
             />
 
-            {currentMember && (
-              <button
-                type="button"
-                aria-label="My Profile"
-                title="My Profile"
-                onClick={openProfileModal}
-                className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-violet-100 text-xs font-bold text-violet-700 transition-colors hover:ring-2 hover:ring-violet-300 sm:h-9 sm:w-9 lg:hidden"
-              >
-                {currentMember.avatar_url ? (
-                  <img
-                    src={currentMember.avatar_url}
-                    alt={currentMember.display_name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span>{currentMember.display_name.slice(0, 1).toUpperCase()}</span>
-                )}
-              </button>
-            )}
+            <ProfileHeaderMenu
+              members={members}
+              theme={theme}
+              onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              onOpenProfileModal={openProfileModal}
+            />
           </div>
         </header>
 
