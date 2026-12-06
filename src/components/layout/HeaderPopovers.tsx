@@ -401,8 +401,15 @@ export function NotificationsHeaderBell({
         });
       }
 
-      // 2. Announcements
+      // 2. Announcements (respect inactive_reason: meals_only still sees rent/billing, general, rules, urgent)
+      const isInactive = !currentMember.is_active;
+      const inactiveReason = currentMember.inactive_reason ?? 'meals_only';
       for (const ann of announcements) {
+        if (isInactive) {
+          if (inactiveReason === 'all_facilities') continue;
+          if (inactiveReason === 'accessories_only' && (ann.category === 'billing' || ann.category === 'rules')) continue;
+          if (inactiveReason !== 'accessories_only' && ann.category === 'meals') continue;
+        }
         const author = memberMap.get(ann.created_by);
         const isUnread = !ann.read_by_member_ids.includes(currentMember.id);
         items.push({
@@ -439,8 +446,15 @@ export function NotificationsHeaderBell({
         });
       }
 
-      // 4. Automated In-App Notifications (Bill reminders & Daily meal summaries)
+      // 4. Automated In-App Notifications (hide daily_meal_summary when inactive for meals)
       for (const n of inAppNotifs) {
+        if (
+          isInactive &&
+          n.type === 'daily_meal_summary' &&
+          inactiveReason !== 'accessories_only'
+        ) {
+          continue;
+        }
         items.push({
           id: `notif-${n.id}`,
           source:

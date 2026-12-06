@@ -52,14 +52,12 @@ export function AnnouncementsTab({
 
   const visibleAnnouncements = useMemo(() => {
     if (!isInactive) return announcements;
-    if (inactiveReason === 'meals_only') {
-      return announcements.filter((a) => a.category !== 'meals');
-    }
+    if (inactiveReason === 'all_facilities') return [];
     if (inactiveReason === 'accessories_only') {
-      return announcements.filter((a) => a.category !== 'billing');
+      return announcements.filter((a) => a.category !== 'billing' && a.category !== 'rules');
     }
-    // all_facilities / other: hide meal & rent/billing announcements, keep general/rules/urgent visible
-    return announcements.filter((a) => a.category !== 'meals' && a.category !== 'billing');
+    // meals_only or other: can see rent/billing, rules, general, urgent; only meal-specific announcements are hidden
+    return announcements.filter((a) => a.category !== 'meals');
   }, [announcements, isInactive, inactiveReason]);
 
   const memberMap = useMemo(() => {
