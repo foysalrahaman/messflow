@@ -1182,7 +1182,7 @@ export function AppShell({
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
         title="My Profile"
-        description="Update your nickname, full name, phone number, room info, and profile picture (max 1 MB)."
+        description="Update your nickname, full name, phone number, room info, and profile picture."
       >
         <form
           className="space-y-4"
@@ -1196,13 +1196,36 @@ export function AppShell({
             }
             setProfSaving(true);
             try {
+              let finalAvatarUrl = profAvatar;
+              if (
+                repository.mode === 'supabase' &&
+                finalAvatarUrl &&
+                finalAvatarUrl.startsWith('data:image/')
+              ) {
+                const supabase = getSupabaseClient();
+                const res = await fetch(finalAvatarUrl);
+                const blob = await res.blob();
+                const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+                const filePath = `${currentMember.id}/avatar-${Date.now()}.${ext}`;
+                const { error: uploadErr } = await supabase.storage
+                  .from('avatars')
+                  .upload(filePath, blob, {
+                    contentType: blob.type || 'image/jpeg',
+                    upsert: true,
+                  });
+                if (uploadErr) {
+                  throw new Error(`Avatar upload failed: ${uploadErr.message}`);
+                }
+                const { data: pub } = supabase.storage.from('avatars').getPublicUrl(filePath);
+                finalAvatarUrl = pub.publicUrl;
+              }
               await repository.updateMyProfile(
                 {
                   display_name: profDisplayName.trim(),
                   full_name: profFullName.trim(),
                   phone: profPhone.trim() || null,
                   room_number: profRoom.trim() || null,
-                  avatar_url: profAvatar,
+                  avatar_url: finalAvatarUrl,
                 },
                 currentMember.id,
               );
@@ -1243,7 +1266,7 @@ export function AppShell({
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
                   <Camera className="h-3.5 w-3.5 text-[#762BFF]" />
-                  <span>Upload Photo (Max 1 MB)</span>
+                  <span>Upload Photo</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1252,18 +1275,9 @@ export function AppShell({
                       const file = e.target.files?.[0];
                       e.target.value = '';
                       if (!file) return;
-                      if (file.size > 1024 * 1024) {
-                        setProfError('Profile picture must be 1 MB or smaller.');
-                        return;
-                      }
                       setProfError(null);
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        if (typeof reader.result === 'string') {
-                          setCropSource(reader.result);
-                        }
-                      };
-                      reader.readAsDataURL(file);
+                      const objectUrl = URL.createObjectURL(file);
+                      setCropSource(objectUrl);
                     }}
                   />
                 </label>

@@ -3,7 +3,7 @@ import { Check, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '@/components/ui/Primitives';
 
 const VIEWPORT_SIZE = 220;
-const EXPORT_SIZE = 256;
+const EXPORT_SIZE = 512;
 
 export function AvatarCropper({
   imageSrc,
@@ -93,7 +93,7 @@ export function AvatarCropper({
     ctx.fillRect(0, 0, EXPORT_SIZE, EXPORT_SIZE);
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-    onApply(canvas.toDataURL('image/jpeg', 0.88));
+    onApply(canvas.toDataURL('image/jpeg', 0.92));
   };
 
   return (
@@ -129,6 +129,7 @@ export function AvatarCropper({
             ref={imgRef}
             src={imageSrc}
             alt="Crop preview"
+            crossOrigin={imageSrc.startsWith('http') ? 'anonymous' : undefined}
             draggable={false}
             onLoad={(e) => {
               const el = e.currentTarget;
