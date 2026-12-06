@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -20,10 +20,22 @@ import { DepositsPage } from '@/pages/DepositsPage';
 import { CentralFundPage } from '@/pages/CentralFundPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { MyAccountPage } from '@/pages/MyAccountPage';
-import { SettlementsPage } from '@/pages/SettlementsPage';
-import { ReportsPage } from '@/pages/ReportsPage';
-import { HistoryPage } from '@/pages/HistoryPage';
-import { SettingsPage } from '@/pages/SettingsPage';
+
+const CommunicationPage = lazy(() =>
+  import('@/pages/CommunicationPage').then((m) => ({ default: m.CommunicationPage })),
+);
+const SettlementsPage = lazy(() =>
+  import('@/pages/SettlementsPage').then((m) => ({ default: m.SettlementsPage })),
+);
+const ReportsPage = lazy(() =>
+  import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+);
+const HistoryPage = lazy(() =>
+  import('@/pages/HistoryPage').then((m) => ({ default: m.HistoryPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 function AuthenticatedRoutes() {
   const { repository, isLoading, currentMember, isDemoMode } = useAuth();
@@ -41,7 +53,14 @@ function AuthenticatedRoutes() {
     enabled: Boolean(currentMember),
   });
 
+  const settingsQuery = useQuery({
+    queryKey: ['mess-settings'],
+    queryFn: () => repository.getSettings(),
+    enabled: Boolean(currentMember),
+  });
+
   const members = membersQuery.data ?? [];
+  const settings = settingsQuery.data;
 
   const liveMillRatePaisa = useMemo(() => {
     const d = activeMonthQuery.data;
@@ -148,10 +167,36 @@ function AuthenticatedRoutes() {
           }
         />
         <Route
+          path="/communication"
+          element={
+            <ProtectedRoute>
+              <Suspense
+                fallback={
+                  <div className="p-6 text-sm text-slate-500">Loading Communication Center...</div>
+                }
+              >
+                {settings ? (
+                  <CommunicationPage
+                    monthId={activeMonthId}
+                    members={members}
+                    settings={settings}
+                  />
+                ) : null}
+              </Suspense>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/messages"
+          element={<Navigate to="/communication" replace />}
+        />
+        <Route
           path="/history"
           element={
             <ProtectedRoute>
-              <HistoryPage members={members} onSelectMonth={setActiveMonthId} />
+              <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}>
+                <HistoryPage members={members} onSelectMonth={setActiveMonthId} />
+              </Suspense>
             </ProtectedRoute>
           }
         />
@@ -159,7 +204,9 @@ function AuthenticatedRoutes() {
           path="/reports"
           element={
             <ProtectedRoute>
-              <ReportsPage activeMonthId={activeMonthId} members={members} />
+              <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}>
+                <ReportsPage activeMonthId={activeMonthId} members={members} />
+              </Suspense>
             </ProtectedRoute>
           }
         />
@@ -167,7 +214,9 @@ function AuthenticatedRoutes() {
           path="/settings"
           element={
             <ProtectedRoute allowedRoles={['admin', 'manager']}>
-              <SettingsPage />
+              <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}>
+                <SettingsPage />
+              </Suspense>
             </ProtectedRoute>
           }
         />

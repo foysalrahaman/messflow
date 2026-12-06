@@ -45,6 +45,9 @@ export function SettingsPage() {
   const [selfEdit, setSelfEdit] = useState(true);
   const [targetRate, setTargetRate] = useState('');
   const [sheetId, setSheetId] = useState('');
+  const [editWindowMins, setEditWindowMins] = useState('5');
+  const [dailySummaryEnabled, setDailySummaryEnabled] = useState(true);
+  const [dailySummaryHour, setDailySummaryHour] = useState('23');
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [healthReport, setHealthReport] = useState<ConnectivityReport | null>(null);
@@ -94,6 +97,9 @@ export function SettingsPage() {
     setSelfEdit(s.member_self_meal_edit);
     setTargetRate(s.target_meal_rate_paisa ? (s.target_meal_rate_paisa / 100).toFixed(2) : '');
     setSheetId(s.google_sheet_id ?? '');
+    setEditWindowMins(String(s.message_edit_window_minutes ?? 5));
+    setDailySummaryEnabled(s.daily_meal_summary_enabled ?? true);
+    setDailySummaryHour(String(s.daily_meal_summary_hour ?? 23));
   }, [settingsQuery.data]);
 
   const handleSave = async () => {
@@ -113,6 +119,14 @@ export function SettingsPage() {
             ? Math.round(Number.parseFloat(targetRate) * 100)
             : null,
           google_sheet_id: sheetId || null,
+        },
+        currentMember.id,
+      );
+      await repository.updateCommunicationSettings(
+        {
+          message_edit_window_minutes: Math.max(0, Number.parseInt(editWindowMins, 10) || 0),
+          daily_meal_summary_enabled: dailySummaryEnabled,
+          daily_meal_summary_hour: Math.max(0, Math.min(23, Number.parseInt(dailySummaryHour, 10) || 23)),
         },
         currentMember.id,
       );
@@ -225,6 +239,58 @@ export function SettingsPage() {
             />
             <span>Allow regular members to toggle their own daily meals</span>
           </label>
+
+          <div className="border-t border-slate-200 pt-4 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900">
+              {t('Communication & Automated Notifications', 'যোগাযোগ ও স্বয়ংক্রিয় নোটিফিকেশন')}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FieldLabel
+                htmlFor="set-edit-window"
+                label={t('Message Edit Window (minutes)', 'মেসেজ এডিট সময়সীমা (মিনিট)')}
+                hint={t('Default 5 minutes. Set 0 to disable editing.', 'ডিফল্ট ৫ মিনিট। ০ দিলে এডিট বন্ধ থাকবে।')}
+              >
+                <input
+                  id="set-edit-window"
+                  type="number"
+                  min="0"
+                  max="1440"
+                  value={editWindowMins}
+                  onChange={(e) => setEditWindowMins(e.target.value)}
+                  className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </FieldLabel>
+              <FieldLabel
+                htmlFor="set-summary-hour"
+                label={t('Daily Meal Summary Hour (Asia/Dhaka)', 'দৈনিক মিল সামারি সময় (ঘণ্টা, ০-২৩)')}
+                hint={t('Default 23 (11:00 PM Asia/Dhaka).', 'ডিফল্ট ২৩ (রাত ১১:০০ টা)।')}
+              >
+                <input
+                  id="set-summary-hour"
+                  type="number"
+                  min="0"
+                  max="23"
+                  value={dailySummaryHour}
+                  onChange={(e) => setDailySummaryHour(e.target.value)}
+                  className="font-mono-num w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </FieldLabel>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={dailySummaryEnabled}
+                onChange={(e) => setDailySummaryEnabled(e.target.checked)}
+                className="h-4 w-4 accent-teal-700"
+              />
+              <span>
+                {t(
+                  'Enable automated daily meal summary notifications',
+                  'স্বয়ংক্রিয় দৈনিক মিল সামারি নোটিফিকেশন চালু রাখুন',
+                )}
+              </span>
+            </label>
+          </div>
 
           <div className="flex justify-end border-t border-slate-200 pt-4">
             <Button loading={saving} onClick={() => void handleSave()}>

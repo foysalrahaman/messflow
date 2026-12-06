@@ -49,3 +49,14 @@ Production-grade Mess Management and Multi-Ledger Financial Accounting web platf
 - **Security Audit:** [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)
 - **Accounting Verification:** [ACCOUNTING_VERIFICATION.md](docs/ACCOUNTING_VERIFICATION.md)
 - **Deployment Report & Status:** [DEPLOYMENT_REPORT.md](docs/DEPLOYMENT_REPORT.md)
+
+## Communication Center, Automated Notifications & Mobile UX (Migrations `0027`–`0028`)
+
+- **Communication Center (`/communication`):**
+  - **Messages:** Messenger-style group chat (`Enter` = new line, `Ctrl/Cmd+Enter` or `Send` = send), configurable edit window (default 5 min) with edit audit history, soft-delete moderation, reply-to quotes, emoji reactions, read receipts, and Supabase Realtime + polling fallback.
+  - **Announcements:** Admin/manager pinned notices with categories, replies, and read tracking (preserving legacy `mess_notices`).
+  - **Polls:** Member poll proposals with admin/manager approval workflow, single/multi-select, anonymous or public voting, vote-change rules, and deadline auto-close.
+  - **Notifications:** Idempotent bill due reminders (2 days before, 1 day before, due day, overdue) and configurable Asia/Dhaka daily meal summaries (default 11:00 PM).
+- **Scheduled Dispatch Endpoint:** `api/notifications-dispatch.ts` (protected by `CRON_SECRET` Bearer token, uses `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`).
+- **Optional Browser Web Push:** Set `VITE_VAPID_PUBLIC_KEY` (frontend) and `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (server) to enable PWA push notifications via `public/sw.js`.
+- **Mobile Navigation:** Simplified 4-item mobile bottom navigation (`Home`, `Meals`, `Messages`, `Menu`) with unread badges and full Bottom Sheet menu.

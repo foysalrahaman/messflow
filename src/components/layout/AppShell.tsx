@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -52,6 +53,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', bnLabel: 'ড্যাশবোর্ড', icon: LayoutDashboard, section: 'core' },
   { to: '/my-account', label: 'My Account', bnLabel: 'আমার হিসাব', icon: UserCheck, section: 'core' },
   { to: '/meals', label: 'Daily Meals', bnLabel: 'দৈনিক মিল', icon: CalendarDays, section: 'core' },
+  { to: '/communication', label: 'Messages', bnLabel: 'যোগাযোগ', icon: MessageSquare, section: 'core' },
   { to: '/expenses', label: 'Expenses', bnLabel: 'খরচ', icon: Receipt, section: 'finance' },
   { to: '/deposits', label: 'Deposits', bnLabel: 'জমা', icon: Wallet, section: 'finance' },
   { to: '/fund', label: 'Central Fund', bnLabel: 'সেন্ট্রাল ফান্ড', icon: Landmark, section: 'finance' },
@@ -162,6 +164,32 @@ export function AppShell({
   const [cropSource, setCropSource] = useState<string | null>(null);
   const [profError, setProfError] = useState<string | null>(null);
   const [profSaving, setProfSaving] = useState(false);
+
+  const commUnreadQuery = useQuery({
+    queryKey: ['comm-unread-count', currentMember?.id],
+    enabled: Boolean(currentMember),
+    refetchInterval: 15_000,
+    queryFn: async () => {
+      if (!currentMember) return 0;
+      const [msgs, anns, notifs] = await Promise.all([
+        repository.listChatMessages(100),
+        repository.listAnnouncements(),
+        repository.listInAppNotifications(currentMember.id, 50),
+      ]);
+      const unreadChat = msgs.filter(
+        (m) =>
+          !m.is_deleted &&
+          m.sender_id !== currentMember.id &&
+          !(m.read_by_member_ids ?? []).includes(currentMember.id),
+      ).length;
+      const unreadAnn = anns.filter(
+        (a) => !a.read_by_member_ids.includes(currentMember.id),
+      ).length;
+      const unreadNotifs = notifs.filter((n) => !n.is_read).length;
+      return unreadChat + unreadAnn + unreadNotifs;
+    },
+  });
+  const commUnreadCount = commUnreadQuery.data ?? 0;
 
   const openProfileModal = () => {
     if (!currentMember) return;
@@ -1116,16 +1144,20 @@ export function AppShell({
       </Modal>
       </div>
 
-      {/* Mobile Bottom One-Handed Quick Navigation */}
+      {/* Mobile Bottom One-Handed Quick Navigation (4-Item Simplified App Bar) */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden print:hidden"
       >
         {[
-          { to: '/dashboard', label: t('Home', 'হোম'), icon: LayoutDashboard },
-          { to: '/meals', label: t('Meals', 'মিল'), icon: CalendarDays },
-          { to: '/expenses', label: t('Expenses', 'খরচ'), icon: Receipt },
-          { to: '/fund', label: t('Fund', 'ফান্ড'), icon: Landmark },
+          { to: '/dashboard', label: t('Home', 'হোম'), icon: LayoutDashboard, badge: 0 },
+          { to: '/meals', label: t('Meals', 'মিল'), icon: CalendarDays, badge: 0 },
+          {
+            to: '/communication',
+            label: t('Messages', 'মেসেজ'),
+            icon: MessageSquare,
+            badge: commUnreadCount,
+          },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -1135,7 +1167,7 @@ export function AppShell({
               className={({ isActive }) =>
                 cn(
                   'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
-                  isActive ? 'font-bold text-[#762BFF]' : 'text-slate-500',
+                  isActive ? 'font-bold text-[#762BFF]' : 'text-slate-500 dark:text-slate-400',
                 )
               }
             >
@@ -1144,7 +1176,14 @@ export function AppShell({
                   {isActive && (
                     <span className="absolute top-0 h-0.5 w-8 rounded-b-full bg-[#762BFF]" />
                   )}
-                  <Icon className="h-4 w-4" />
+                  <span className="relative">
+                    <Icon className="h-4 w-4" />
+                    {item.badge > 0 && (
+                      <span className="absolute -right-2 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+                        {item.badge > 99 ? '99+' : item.badge}
+                      </span>
+                    )}
+                  </span>
                   <span>{item.label}</span>
                 </>
               )}
@@ -1156,7 +1195,7 @@ export function AppShell({
           onClick={() => setMobileNavOpen(true)}
           className={cn(
             'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
-            mobileNavOpen ? 'font-bold text-[#762BFF]' : 'text-slate-500',
+            mobileNavOpen ? 'font-bold text-[#762BFF]' : 'text-slate-500 dark:text-slate-400',
           )}
         >
           <Menu className="h-4 w-4" />
