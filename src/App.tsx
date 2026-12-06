@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { LanguageProvider } from '@/contexts/LanguageContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { AutoSheetsSync } from '@/components/AutoSheetsSync';
 import { LoginPage } from '@/components/auth/LoginPage';
@@ -220,13 +221,15 @@ export function MessflowApp({
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider injectedRepository={injectedRepository}>
-          {initialEntries ? (
-            <MemoryRouter initialEntries={initialEntries}>{routerContent}</MemoryRouter>
-          ) : (
-            <BrowserRouter>{routerContent}</BrowserRouter>
-          )}
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider injectedRepository={injectedRepository}>
+            {initialEntries ? (
+              <MemoryRouter initialEntries={initialEntries}>{routerContent}</MemoryRouter>
+            ) : (
+              <BrowserRouter>{routerContent}</BrowserRouter>
+            )}
+          </AuthProvider>
+        </LanguageProvider>
       </QueryClientProvider>
     </ErrorBoundary>
   );

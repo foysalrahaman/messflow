@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import {
   Badge,
   Card,
@@ -46,6 +47,7 @@ export function MyAccountPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { t } = useLanguage();
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
   const [historyTab, setHistoryTab] = useState<'meals' | 'extra' | 'deposits'>('meals');
 
@@ -265,18 +267,18 @@ export function MyAccountPage({
               }
               label={
                 summary.settlementStatus === 'fund_owes_member'
-                  ? 'Mess Balance (Back Pabe)'
+                  ? t('Mess Balance (Receivable)', 'মেস ব্যালেন্স (পাবেন)')
                   : summary.settlementStatus === 'member_owes_fund'
-                    ? 'Mess Balance (Baki Ache)'
-                    : 'Mess Balance (Settled)'
+                    ? t('Mess Balance (Payable)', 'মেস ব্যালেন্স (বাকি আছে)')
+                    : t('Mess Balance (Settled)', 'মেস ব্যালেন্স (সমান)')
               }
               value={formatBdt(Math.abs(summary.netBalancePaisa))}
               delta={
                 summary.settlementStatus === 'fund_owes_member'
-                  ? 'Receivable'
+                  ? t('Receivable', 'পাওনা')
                   : summary.settlementStatus === 'member_owes_fund'
-                    ? 'Payable'
-                    : 'Cleared'
+                    ? t('Payable', 'বাকি')
+                    : t('Cleared', 'পরিশোধিত')
               }
               deltaTone={
                 summary.settlementStatus === 'fund_owes_member'
@@ -326,11 +328,15 @@ export function MyAccountPage({
                 <div className="flex items-center gap-2">
                   <Receipt className="h-4 w-4 text-[#762BFF]" />
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">Mess Expense Breakdown</h2>
-                    <p className="text-xs text-slate-500">Meals, household share, extra items &amp; deposits</p>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {t('Mess Expense Breakdown', 'মেস খরচের হিসাব')}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      {t('Meals, household share, extra items & deposits', 'মিল, শেয়ার্ড খরচ, এক্সট্রা আইটেম ও জমা')}
+                    </p>
                   </div>
                 </div>
-                <Badge tone="indigo">Mess Khata</Badge>
+                <Badge tone="indigo">{t('Mess Statement', 'মেস স্টেটমেন্ট')}</Badge>
               </div>
 
               <div className="space-y-2.5 text-sm">
@@ -372,10 +378,10 @@ export function MyAccountPage({
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800">
                     {summary.settlementStatus === 'fund_owes_member'
-                      ? 'Net Receivable (মেস থেকে ব্যাক পাবেন)'
+                      ? t('Net Receivable', 'নিট প্রাপ্য (মেস থেকে পাবেন)')
                       : summary.settlementStatus === 'member_owes_fund'
-                        ? 'Net Payable (মেসে দিতে হবে)'
-                        : 'Net Mess Balance'}
+                        ? t('Net Payable', 'নিট প্রদেয় (মেসে দিতে হবে)')
+                        : t('Net Mess Balance', 'নিট মেস ব্যালেন্স')}
                   </span>
                   <CurrencyText paisa={summary.netBalancePaisa} colorSemantic className="text-base font-bold" />
                 </div>
@@ -474,7 +480,10 @@ export function MyAccountPage({
                 <EmptyState
                   icon={<Coffee className="h-5 w-5" />}
                   title="No extra item charges"
-                  description="Personal extra items (Extra Dim, Tea, etc.) added from Daily Meals will appear here."
+                  description={t(
+                    'Personal extra items (e.g., Extra Egg, Tea, etc.) added from Daily Meals will appear here.',
+                    'Daily Meals থেকে যোগ করা ব্যক্তিগত এক্সট্রা আইটেম (যেমন: বাড়তি ডিম, চা ইত্যাদি) এখানে দেখাবে।',
+                  )}
                 />
               ) : (
                 <div className="space-y-2">

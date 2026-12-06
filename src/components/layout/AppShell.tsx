@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { formatMonthLabel, getCurrentMonthId, shiftMonthId } from '@/lib/calendar';
 import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
@@ -42,22 +43,23 @@ import { AvatarCropper } from '@/components/AvatarCropper';
 interface NavItem {
   to: string;
   label: string;
+  bnLabel: string;
   icon: React.ComponentType<{ className?: string }>;
   section: 'core' | 'finance' | 'closing';
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'core' },
-  { to: '/my-account', label: 'My Account', icon: UserCheck, section: 'core' },
-  { to: '/meals', label: 'Daily Meals', icon: CalendarDays, section: 'core' },
-  { to: '/expenses', label: 'Expenses', icon: Receipt, section: 'finance' },
-  { to: '/deposits', label: 'Deposits', icon: Wallet, section: 'finance' },
-  { to: '/fund', label: 'Central Fund', icon: Landmark, section: 'finance' },
-  { to: '/members', label: 'Members', icon: Users, section: 'finance' },
-  { to: '/settlements', label: 'Monthly Settlement', icon: Scale, section: 'closing' },
-  { to: '/history', label: 'Monthly History', icon: History, section: 'closing' },
-  { to: '/reports', label: 'Reports', icon: BarChart3, section: 'closing' },
-  { to: '/settings', label: 'Settings', icon: Settings, section: 'closing' },
+  { to: '/dashboard', label: 'Dashboard', bnLabel: 'ড্যাশবোর্ড', icon: LayoutDashboard, section: 'core' },
+  { to: '/my-account', label: 'My Account', bnLabel: 'আমার হিসাব', icon: UserCheck, section: 'core' },
+  { to: '/meals', label: 'Daily Meals', bnLabel: 'দৈনিক মিল', icon: CalendarDays, section: 'core' },
+  { to: '/expenses', label: 'Expenses', bnLabel: 'খরচ', icon: Receipt, section: 'finance' },
+  { to: '/deposits', label: 'Deposits', bnLabel: 'জমা', icon: Wallet, section: 'finance' },
+  { to: '/fund', label: 'Central Fund', bnLabel: 'সেন্ট্রাল ফান্ড', icon: Landmark, section: 'finance' },
+  { to: '/members', label: 'Members', bnLabel: 'মেম্বার', icon: Users, section: 'finance' },
+  { to: '/settlements', label: 'Monthly Settlement', bnLabel: 'মাসিক নিষ্পত্তি', icon: Scale, section: 'closing' },
+  { to: '/history', label: 'Monthly History', bnLabel: 'মাসিক ইতিহাস', icon: History, section: 'closing' },
+  { to: '/reports', label: 'Reports', bnLabel: 'রিপোর্ট', icon: BarChart3, section: 'closing' },
+  { to: '/settings', label: 'Settings', bnLabel: 'সেটিংস', icon: Settings, section: 'closing' },
 ];
 
 function getBillEmoji(title: string): string {
@@ -135,6 +137,7 @@ export function AppShell({
   const { pathname } = useLocation();
   const { repository, currentMember, isDemoMode, signOut, switchDemoMember, refreshProfile } =
     useAuth();
+  const { lang, setLang, t } = useLanguage();
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -385,7 +388,9 @@ export function AppShell({
                 }
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {!sidebarCollapsed && (
+                  <span className="truncate">{lang === 'bn' ? item.bnLabel : item.label}</span>
+                )}
               </NavLink>
             );
           })}
@@ -659,10 +664,43 @@ export function AppShell({
             </div>
 
             <div className="hidden items-center gap-1.5 rounded-full border border-violet-200/80 bg-violet-50 px-3 py-1 text-xs sm:flex">
-              <span className="font-medium text-violet-700">Live Mill Rate:</span>
+              <span className="font-medium text-violet-700">
+                {t('Live Mill Rate:', 'লাইভ মিল রেট:')}
+              </span>
               <span className="font-mono-num font-bold text-violet-900">
                 {formatBdt(liveMillRatePaisa)}
               </span>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Language switch"
+              className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 shadow-2xs"
+            >
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={cn(
+                  'cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold transition-colors',
+                  lang === 'en'
+                    ? 'bg-[#762BFF] text-white'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('bn')}
+                className={cn(
+                  'cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold transition-colors',
+                  lang === 'bn'
+                    ? 'bg-[#762BFF] text-white'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                BN
+              </button>
             </div>
 
             <button
@@ -1229,7 +1267,7 @@ export function AppShell({
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <FieldLabel htmlFor="prof-display" label="Nickname (ডাক নাম)" required>
+            <FieldLabel htmlFor="prof-display" label={t('Display Name / Nickname', 'নাম / ডাকনাম')} required>
               <input
                 id="prof-display"
                 value={profDisplayName}
@@ -1311,14 +1349,28 @@ export function AppShell({
             </div>
 
             <h2 className="mt-2 text-lg font-extrabold text-slate-900">
-              ধন্যবাদ, {currentMember.display_name}! 🎉
+              {t(`Thank you, ${currentMember.display_name}!`, `ধন্যবাদ, ${currentMember.display_name}!`)} 🎉
             </h2>
 
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              আপনার{' '}
-              <strong className="text-slate-900">{unseenThankYouBill.title}</strong>{' '}
-              (<span className="font-mono-num font-bold text-emerald-700">{formatBdt(unseenThankYouPayment.amount_paisa)}</span>)
-              দেওয়ার জন্য অসংখ্য ধন্যবাদ!
+              {lang === 'bn' ? (
+                <>
+                  আপনার <strong className="text-slate-900">{unseenThankYouBill.title}</strong> (
+                  <span className="font-mono-num font-bold text-emerald-700">
+                    {formatBdt(unseenThankYouPayment.amount_paisa)}
+                  </span>
+                  ) দেওয়ার জন্য অসংখ্য ধন্যবাদ!
+                </>
+              ) : (
+                <>
+                  Thank you for paying your{' '}
+                  <strong className="text-slate-900">{unseenThankYouBill.title}</strong> share of{' '}
+                  <span className="font-mono-num font-bold text-emerald-700">
+                    {formatBdt(unseenThankYouPayment.amount_paisa)}
+                  </span>
+                  !
+                </>
+              )}
             </p>
 
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -1336,7 +1388,7 @@ export function AppShell({
                   });
                 }}
               >
-                ধন্যবাদ · Got it
+                {t('Got it', 'ধন্যবাদ · ঠিক আছে')}
               </Button>
             </div>
           </div>

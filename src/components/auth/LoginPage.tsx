@@ -115,7 +115,7 @@ export function LoginPage() {
                     className={inputClass}
                   />
                 </FieldLabel>
-                <FieldLabel htmlFor="req-display-name" label="Nickname (ডাক নাম)" required>
+                <FieldLabel htmlFor="req-display-name" label="Display Name / Nickname" required>
                   <input
                     id="req-display-name"
                     type="text"
@@ -256,7 +256,7 @@ export function LoginPage() {
                   />
                 </FieldLabel>
 
-                <FieldLabel htmlFor="auth-display-name" label="Nickname (ডাক নাম)" required>
+                <FieldLabel htmlFor="auth-display-name" label="Display Name / Nickname" required>
                   <input
                     id="auth-display-name"
                     type="text"

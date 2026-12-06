@@ -11,6 +11,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import {
   AlertBanner,
   Badge,
@@ -38,11 +39,19 @@ interface ExtraPreset {
   amt: string;
 }
 
+interface ExtraPreset {
+  id: string;
+  label: string;
+  bnLabel?: string;
+  title: string;
+  amt: string;
+}
+
 const DEFAULT_EXTRA_PRESETS: ExtraPreset[] = [
-  { id: 'dim', label: '🥚 Extra Dim', title: 'Extra Dim', amt: '10' },
-  { id: 'tel', label: '🛢️ Extra Tel/Piyaj', title: 'Extra Tel / Piyaj', amt: '15' },
-  { id: 'vat', label: '🍚 Extra Vat', title: 'Extra Vat', amt: '15' },
-  { id: 'tea', label: '☕ Tea / Snacks', title: 'Tea / Snacks', amt: '10' },
+  { id: 'dim', label: '🥚 Extra Egg', bnLabel: '🥚 বাড়তি ডিম', title: 'Extra Egg', amt: '10' },
+  { id: 'tel', label: '🛢️ Oil / Onion', bnLabel: '🛢️ তেল / পিঁয়াজ', title: 'Oil / Onion', amt: '15' },
+  { id: 'vat', label: '🍚 Extra Rice', bnLabel: '🍚 বাড়তি ভাত', title: 'Extra Rice', amt: '15' },
+  { id: 'tea', label: '☕ Tea / Snacks', bnLabel: '☕ চা / নাস্তা', title: 'Tea / Snacks', amt: '10' },
 ];
 
 const EXTRA_PRESETS_KEY = 'messflow_extra_presets_v1';
@@ -66,6 +75,7 @@ export function MealsPage({
   members: Member[];
 }) {
   const { repository, currentMember } = useAuth();
+  const { lang, t } = useLanguage();
   const queryClient = useQueryClient();
 
   const calendarDays = useMemo(() => getMonthDates(activeMonthId), [activeMonthId]);
@@ -807,10 +817,13 @@ export function MealsPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-[#17213A]">
-                  Extra Item Charges (ডিম / তেল / পিঁয়াজ / আলাদা খাবার)
+                  {t('Extra Item Charges', 'এক্সট্রা আইটেম চার্জ')}
                 </h2>
                 <p className="text-xs text-[#71819F]">
-                  Personal extra items taken from the mess kitchen charge directly to that member and reduce the shared food cost.
+                  {t(
+                    'Personal extra items from the mess kitchen are billed directly to that member and reduce shared food cost.',
+                    'মেসের কিচেন থেকে নেওয়া ব্যক্তিগত বাড়তি আইটেম সরাসরি সেই মেম্বারের হিসাবে যোগ হবে এবং সবার শেয়ার্ড ফুড খরচ থেকে বাদ যাবে।',
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -944,7 +957,7 @@ export function MealsPage({
                           : 'border border-[#E5EAF3] bg-white text-[#17213A] hover:border-[#762BFF]/40 hover:bg-[#EDE2FF]',
                       )}
                     >
-                      {p.label} (৳{p.amt})
+                      {lang === 'bn' ? (p.bnLabel ?? p.label) : p.label} (৳{p.amt})
                     </button>
                   ))}
                   <button
@@ -1018,7 +1031,7 @@ export function MealsPage({
                         ? 'Other item name...'
                         : lockPresetInputs
                           ? 'Select a preset above'
-                          : 'Item (e.g., Extra Dim)'
+                          : t('Item (e.g., Extra Egg)', 'আইটেম (যেমন: বাড়তি ডিম)')
                     }
                     className={cn(
                       'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs',
