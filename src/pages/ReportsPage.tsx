@@ -453,7 +453,7 @@ export function ReportsPage({
             <Card className="p-4">
               <h2 className="mb-3 text-sm font-semibold text-slate-900">Deposit Report</h2>
               <ResponsiveTable
-                rows={data.deposits}
+                rows={data.deposits.filter((d) => !d.is_reversed)}
                 keyExtractor={(d) => d.id}
                 columns={[
                   { key: 'code', header: 'Txn Code', render: (d) => <span className="font-mono-num text-xs">{d.transaction_code}</span> },
@@ -471,7 +471,7 @@ export function ReportsPage({
             <Card className="p-4">
               <h2 className="mb-3 text-sm font-semibold text-slate-900">Expense Report</h2>
               <ResponsiveTable
-                rows={data.expenses}
+                rows={data.expenses.filter((e) => !e.is_reversed)}
                 keyExtractor={(e) => e.id}
                 columns={[
                   { key: 'code', header: 'Code', render: (e) => <span className="font-mono-num text-xs">{e.expense_code}</span> },

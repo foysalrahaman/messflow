@@ -564,6 +564,15 @@ export class SupabaseMessRepository implements MessRepository {
     return data as Expense;
   }
 
+  async restoreExpense(expenseId: string): Promise<Expense> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_restore_expense', {
+      p_expense_id: expenseId,
+    });
+    if (error) throw new Error(error.message);
+    return data as Expense;
+  }
+
   async deleteReversedExpense(expenseId: string): Promise<void> {
     const supabase = getSupabaseClient();
     const { error } = await supabase.rpc('rpc_delete_reversed_expense', {

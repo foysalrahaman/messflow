@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Ban, Check, Eye, Paperclip, Pencil, Plus, Receipt, Search, Trash2, X } from 'lucide-react';
+import { Ban, Check, Eye, Paperclip, Pencil, Plus, Receipt, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { RoleGuard } from '@/components/auth/RoleGuard';
@@ -965,6 +965,21 @@ export function ExpensesPage({
     onError: (err) => setActionError(normalizeAppError(err).message),
   });
 
+  const restoreExpenseMutation = useMutation({
+    mutationFn: async (expenseId: string) => {
+      if (!currentMember) throw new Error('Not signed in');
+      return repository.restoreExpense(expenseId, currentMember.id);
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['month-data', activeMonthId] }),
+        queryClient.invalidateQueries({ queryKey: ['all-months-summary'] }),
+      ]);
+    },
+    onError: (err) => setActionError(normalizeAppError(err).message),
+  });
+
   const deleteReversedExpenseMutation = useMutation({
     mutationFn: async (expenseId: string) => {
       if (!currentMember) throw new Error('Not signed in');
@@ -1305,14 +1320,27 @@ export function ExpensesPage({
                             </button>
                           </>
                         )}
+                        {!isClosed && e.is_reversed && isPrivileged && (
+                          <button
+                            type="button"
+                            title="Restore reversed expense"
+                            aria-label={`Restore expense ${e.expense_code}`}
+                            disabled={restoreExpenseMutation.isPending}
+                            onClick={() => restoreExpenseMutation.mutate(e.id)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-40"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {t('Restore', 'ফিরিয়ে আনুন')}
+                          </button>
+                        )}
                         {currentMember?.role === 'admin' && !isClosed && e.is_reversed && (
                           <button
                             type="button"
-                            title="Delete reversed entry"
+                            title="Delete reversed entry permanently"
                             aria-label={`Delete reversed expense ${e.expense_code}`}
                             disabled={deleteReversedExpenseMutation.isPending}
                             onClick={() => deleteReversedExpenseMutation.mutate(e.id)}
-                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                            className="cursor-pointer rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

@@ -240,6 +240,7 @@ export interface MessRepository {
   correctExpense(input: CorrectExpenseInput, actorMemberId: string): Promise<Expense>;
   approveExpense(expenseId: string, approve: boolean, actorMemberId: string): Promise<Expense>;
   reverseExpense(expenseId: string, reason: string, actorMemberId: string): Promise<Expense>;
+  restoreExpense(expenseId: string, actorMemberId: string): Promise<Expense>;
   deleteReversedExpense(expenseId: string, actorMemberId: string): Promise<void>;
   payReimbursement(input: PayReimbursementInput, actorMemberId: string): Promise<ReimbursementPayout>;
   reverseReimbursement(reimbursementId: string, reason: string, actorMemberId: string): Promise<ReimbursementPayout>;

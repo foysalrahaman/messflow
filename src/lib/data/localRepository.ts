@@ -1075,6 +1075,12 @@ export class LocalMessRepository implements MessRepository {
     }
     this.resolveOpenMonthForDate(next, existing.deposit_at.slice(0, 10));
     next.deposits.splice(idx, 1);
+    next.fundLedgerEntries = next.fundLedgerEntries.filter(
+      (f) => !(f.source_table === 'deposits' && f.source_id === existing.id),
+    );
+    next.memberLedgerEntries = next.memberLedgerEntries.filter(
+      (m) => !(m.source_table === 'deposits' && m.source_id === existing.id),
+    );
     next.auditLogs.unshift({
       id: makeUuid(),
       table_name: 'deposits',
@@ -1445,6 +1451,68 @@ export class LocalMessRepository implements MessRepository {
     return structuredClone(updated);
   }
 
+  async restoreExpense(expenseId: string, actorMemberId: string): Promise<Expense> {
+    const actor = this.assertAdminOrManager(actorMemberId);
+    const next = structuredClone(this.state);
+    const idx = next.expenses.findIndex((e) => e.id === expenseId);
+    if (idx === -1) throw new Error('Expense not found.');
+    const existing = next.expenses[idx];
+    if (!existing.is_reversed) return structuredClone(existing);
+
+    this.resolveOpenMonthForDate(next, existing.expense_date);
+    const ts = nowIso();
+    const updated: Expense = {
+      ...existing,
+      is_reversed: false,
+      reversed_at: null,
+      reversed_by: null,
+      reversal_reason: null,
+    };
+    next.expenses[idx] = updated;
+
+    if (existing.approval_status === 'approved') {
+      if (existing.payment_source === 'central_fund') {
+        next.fundLedgerEntries.unshift({
+          id: makeUuid(),
+          month_id: existing.month_id,
+          entry_type: 'fund_expense',
+          direction: 'outflow',
+          amount_paisa: existing.amount_paisa,
+          source_table: 'expenses',
+          source_id: existing.id,
+          occurred_at: ts,
+          recorded_by: actor.id,
+          note: `Restored expense ${existing.expense_code}`,
+        });
+      } else if (existing.paid_by_member_id) {
+        next.memberLedgerEntries.unshift({
+          id: makeUuid(),
+          month_id: existing.month_id,
+          member_id: existing.paid_by_member_id,
+          entry_type: 'personal_expense_credit',
+          signed_amount_paisa: existing.amount_paisa,
+          source_table: 'expenses',
+          source_id: existing.id,
+          occurred_at: ts,
+          recorded_by: actor.id,
+          note: `Restored expense ${existing.expense_code}`,
+        });
+      }
+    }
+
+    next.auditLogs.unshift({
+      id: makeUuid(),
+      table_name: 'expenses',
+      record_id: existing.id,
+      action: 'RESTORE_EXPENSE',
+      actor_member_id: actor.id,
+      reason: `Restored reversed expense ${existing.expense_code}`,
+      created_at: ts,
+    });
+    this.save(next);
+    return structuredClone(updated);
+  }
+
   async deleteReversedExpense(expenseId: string, actorMemberId: string): Promise<void> {
     const actor = this.assertAdmin(actorMemberId);
     const next = structuredClone(this.state);
@@ -1456,6 +1524,12 @@ export class LocalMessRepository implements MessRepository {
     }
     this.resolveOpenMonthForDate(next, existing.expense_date);
     next.expenses.splice(idx, 1);
+    next.fundLedgerEntries = next.fundLedgerEntries.filter(
+      (f) => !(f.source_table === 'expenses' && f.source_id === existing.id),
+    );
+    next.memberLedgerEntries = next.memberLedgerEntries.filter(
+      (m) => !(m.source_table === 'expenses' && m.source_id === existing.id),
+    );
     next.auditLogs.unshift({
       id: makeUuid(),
       table_name: 'expenses',
