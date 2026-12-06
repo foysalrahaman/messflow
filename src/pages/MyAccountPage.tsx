@@ -201,7 +201,7 @@ export function MyAccountPage({
 
   const isLoading = monthQuery.isLoading || billsQuery.isLoading || billPaymentsQuery.isLoading;
 
-  const grandTotalCostPaisa = (summary?.totalLiabilityPaisa ?? 0) + totalBillsSharePaisa;
+  const grandTotalCostPaisa = (summary?.totalLiabilityPaisa ?? 0) + totalBillsPaidPaisa;
   const totalMealsMilli = (summary?.ownMealUnitsMilli ?? 0) + (summary?.guestMealUnitsMilli ?? 0);
 
   return (
@@ -287,7 +287,11 @@ export function MyAccountPage({
                     ? 'rose'
                     : 'slate'
               }
-              hint={`Deposits ${formatBdt(summary.depositsPaisa)} · Opening ${formatBdt(summary.openingCreditPaisa)}`}
+              hint={
+                summary.unpaidReimbursementPaisa > 0
+                  ? `Deposits ${formatBdt(summary.depositsPaisa)} · Personal ${formatBdt(summary.unpaidReimbursementPaisa)} · Opening ${formatBdt(summary.openingCreditPaisa)}`
+                  : `Deposits ${formatBdt(summary.depositsPaisa)} · Opening ${formatBdt(summary.openingCreditPaisa)}`
+              }
               icon={<Wallet className="h-4 w-4 text-violet-600" />}
             />
 
@@ -315,7 +319,7 @@ export function MyAccountPage({
               tone="lavender"
               label={t('All-In Monthly Cost', 'মাসের সর্বমোট খরচ')}
               value={formatBdt(grandTotalCostPaisa)}
-              hint={`${t('Mess', 'মেস')} ${formatBdt(summary.totalLiabilityPaisa)} + ${t('Fixed Bills', 'ফিক্সড বিল')} ${formatBdt(totalBillsSharePaisa)}`}
+              hint={`${t('Mess', 'মেস')} ${formatBdt(summary.totalLiabilityPaisa)} + ${t('Paid Bills', 'পরিশোধিত বিল')} ${formatBdt(totalBillsPaidPaisa)}`}
               icon={<TrendingUp className="h-4 w-4 text-violet-600" />}
             />
           </div>

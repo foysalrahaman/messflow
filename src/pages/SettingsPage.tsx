@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Check, Download, Pencil, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Activity, Ban, Check, Download, Pencil, Plus, RotateCcw, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
@@ -8,10 +8,12 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   FieldLabel,
   PageHeader,
   Tabs,
 } from '@/components/ui/Primitives';
+import type { RecurringBill } from '@/types/domain';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { normalizeAppError } from '@/lib/errors';
 import { checkSupabaseConnectivity, type ConnectivityReport } from '@/lib/health';
@@ -35,6 +37,8 @@ export function SettingsPage() {
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState('');
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
+  const [archiveBillTarget, setArchiveBillTarget] = useState<RecurringBill | null>(null);
+  const [permanentDeleteBillTarget, setPermanentDeleteBillTarget] = useState<RecurringBill | null>(null);
   const currentMonthId = new Date().toISOString().slice(0, 7);
   const [billDueDate, setBillDueDate] = useState(`${currentMonthId}-10`);
   const [messName, setMessName] = useState('MESSFLOW');
@@ -462,7 +466,7 @@ export function SettingsPage() {
           </form>
 
           <ResponsiveTable
-            rows={billsQuery.data ?? []}
+            rows={(billsQuery.data ?? []).filter((b) => b.is_active)}
             keyExtractor={(b) => b.id}
             columns={[
               { key: 'title', header: 'Bill', render: (b) => <span className="font-semibold">{b.title}</span> },
@@ -512,20 +516,12 @@ export function SettingsPage() {
                     </button>
                     <button
                       type="button"
-                      aria-label={`Delete ${b.title}`}
-                      onClick={async () => {
-                        if (!currentMember) return;
-                        if (editingBillId === b.id) {
-                          setEditingBillId(null);
-                          setBillTitle('');
-                          setBillAmount('');
-                        }
-                        await repository.deleteRecurringBill(b.id, currentMember.id);
-                        await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
-                      }}
-                      className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      aria-label={`Archive ${b.title}`}
+                      title={t('Archive bill (can be restored later)', 'আর্কাইভ করুন (পরে ফিরিয়ে আনা যাবে)')}
+                      onClick={() => setArchiveBillTarget(b)}
+                      className="rounded-md p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-600"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Ban className="h-4 w-4" />
                     </button>
                   </div>
                 ),
@@ -533,7 +529,72 @@ export function SettingsPage() {
             ]}
           />
 
-          {(billsQuery.data ?? []).length > 0 && allMembers.length > 0 && (
+          {(billsQuery.data ?? []).filter((b) => !b.is_active).length > 0 && (
+            <div className="space-y-2.5 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wide text-amber-800">
+                  {t('Archived Bills (Undo / Restore or Permanent Delete)', 'আর্কাইভ করা বিল (ফিরিয়ে আনুন বা স্থায়ীভাবে ডিলিট করুন)')}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {t(
+                    'Archived bills are hidden from active collection, while paid records remain safe. Restore anytime or permanently delete.',
+                    'আর্কাইভ করা বিলগুলো অ্যাক্টিভ তালিকা থেকে লুকানো থাকে, কিন্তু পরিশোধের রেকর্ড সুরক্ষিত থাকে।',
+                  )}
+                </p>
+              </div>
+              <div className="space-y-2">
+                {(billsQuery.data ?? [])
+                  .filter((b) => !b.is_active)
+                  .map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div>
+                        <span className="text-sm font-semibold text-slate-800">{b.title}</span>
+                        <span className="ml-2 font-mono-num text-xs text-slate-500">
+                          ৳{(b.amount_paisa / 100).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={async () => {
+                            if (!currentMember) return;
+                            await repository.saveRecurringBill(
+                              {
+                                id: b.id,
+                                title: b.title,
+                                amount_paisa: b.amount_paisa,
+                                due_day: b.due_day,
+                                is_active: true,
+                              },
+                              currentMember.id,
+                            );
+                            await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
+                          }}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          {t('Restore / Undo', 'ফিরিয়ে আনুন')}
+                        </Button>
+                        <button
+                          type="button"
+                          aria-label={`Permanently delete ${b.title}`}
+                          title={t('Permanently delete bill', 'স্থায়ীভাবে ডিলিট করুন')}
+                          onClick={() => setPermanentDeleteBillTarget(b)}
+                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {(billsQuery.data ?? []).filter((b) => b.is_active).length > 0 && allMembers.length > 0 && (
             <div className="space-y-3 border-t border-slate-200 pt-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -545,7 +606,7 @@ export function SettingsPage() {
               </div>
 
               <div className="space-y-3">
-                {(billsQuery.data ?? []).map((bill) => {
+                {(billsQuery.data ?? []).filter((b) => b.is_active).map((bill) => {
                   const perMemberPaisa = Math.round(bill.amount_paisa / allMembers.length);
                   const paidCount = allMembers.filter((m) =>
                     billPayments.some((p) => p.bill_id === bill.id && p.member_id === m.id),
@@ -691,6 +752,50 @@ export function SettingsPage() {
           </Card>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(archiveBillTarget)}
+        title={`Archive Bill: ${archiveBillTarget?.title ?? ''}`}
+        description="Archiving hides this bill from active collection while keeping all member payment records intact. You can restore/undo it anytime."
+        confirmLabel="Archive Bill"
+        onCancel={() => setArchiveBillTarget(null)}
+        onConfirm={async () => {
+          if (!currentMember || !archiveBillTarget) return;
+          if (editingBillId === archiveBillTarget.id) {
+            setEditingBillId(null);
+            setBillTitle('');
+            setBillAmount('');
+          }
+          await repository.saveRecurringBill(
+            {
+              id: archiveBillTarget.id,
+              title: archiveBillTarget.title,
+              amount_paisa: archiveBillTarget.amount_paisa,
+              due_day: archiveBillTarget.due_day,
+              is_active: false,
+            },
+            currentMember.id,
+          );
+          setArchiveBillTarget(null);
+          await queryClient.invalidateQueries({ queryKey: ['recurring-bills'] });
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(permanentDeleteBillTarget)}
+        title={`Permanently Delete Bill: ${permanentDeleteBillTarget?.title ?? ''}`}
+        description="This permanently removes the archived bill and its payment records. This cannot be undone."
+        confirmLabel="Delete Permanently"
+        onCancel={() => setPermanentDeleteBillTarget(null)}
+        onConfirm={async () => {
+          if (!currentMember || !permanentDeleteBillTarget) return;
+          await repository.deleteRecurringBill(permanentDeleteBillTarget.id, currentMember.id);
+          setPermanentDeleteBillTarget(null);
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['recurring-bills'] }),
+            queryClient.invalidateQueries({ queryKey: ['bill-payments'] }),
+          ]);
+        }}
+      />
     </div>
   );
 }
