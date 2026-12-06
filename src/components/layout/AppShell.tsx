@@ -49,22 +49,23 @@ interface NavItem {
   label: string;
   bnLabel: string;
   icon: React.ComponentType<{ className?: string }>;
+  iconBg: string;
   section: 'core' | 'finance' | 'closing';
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard', bnLabel: 'ড্যাশবোর্ড', icon: LayoutDashboard, section: 'core' },
-  { to: '/my-account', label: 'My Account', bnLabel: 'আমার হিসাব', icon: UserCheck, section: 'core' },
-  { to: '/meals', label: 'Daily Meals', bnLabel: 'দৈনিক মিল', icon: CalendarDays, section: 'core' },
-  { to: '/communication', label: 'Messages', bnLabel: 'যোগাযোগ', icon: MessageSquare, section: 'core' },
-  { to: '/expenses', label: 'Expenses', bnLabel: 'খরচ', icon: Receipt, section: 'finance' },
-  { to: '/deposits', label: 'Deposits', bnLabel: 'জমা', icon: Wallet, section: 'finance' },
-  { to: '/fund', label: 'Central Fund', bnLabel: 'সেন্ট্রাল ফান্ড', icon: Landmark, section: 'finance' },
-  { to: '/members', label: 'Members', bnLabel: 'মেম্বার', icon: Users, section: 'finance' },
-  { to: '/settlements', label: 'Monthly Settlement', bnLabel: 'মাসিক নিষ্পত্তি', icon: Scale, section: 'closing' },
-  { to: '/history', label: 'Monthly History', bnLabel: 'মাসিক ইতিহাস', icon: History, section: 'closing' },
-  { to: '/reports', label: 'Reports', bnLabel: 'রিপোর্ট', icon: BarChart3, section: 'closing' },
-  { to: '/settings', label: 'Settings', bnLabel: 'সেটিংস', icon: Settings, section: 'closing' },
+  { to: '/dashboard', label: 'Dashboard', bnLabel: 'ড্যাশবোর্ড', icon: LayoutDashboard, iconBg: 'from-[#762BFF] to-indigo-600', section: 'core' },
+  { to: '/my-account', label: 'My Account', bnLabel: 'আমার হিসাব', icon: UserCheck, iconBg: 'from-sky-500 to-blue-600', section: 'core' },
+  { to: '/meals', label: 'Daily Meals', bnLabel: 'দৈনিক মিল', icon: CalendarDays, iconBg: 'from-amber-500 to-orange-500', section: 'core' },
+  { to: '/communication', label: 'Messages', bnLabel: 'যোগাযোগ', icon: MessageSquare, iconBg: 'from-violet-600 to-fuchsia-600', section: 'core' },
+  { to: '/expenses', label: 'Expenses', bnLabel: 'খরচ', icon: Receipt, iconBg: 'from-rose-500 to-pink-600', section: 'finance' },
+  { to: '/deposits', label: 'Deposits', bnLabel: 'জমা', icon: Wallet, iconBg: 'from-emerald-500 to-teal-600', section: 'finance' },
+  { to: '/fund', label: 'Central Fund', bnLabel: 'সেন্ট্রাল ফান্ড', icon: Landmark, iconBg: 'from-indigo-500 to-blue-600', section: 'finance' },
+  { to: '/members', label: 'Members', bnLabel: 'মেম্বার', icon: Users, iconBg: 'from-cyan-500 to-sky-600', section: 'finance' },
+  { to: '/settlements', label: 'Monthly Settlement', bnLabel: 'মাসিক নিষ্পত্তি', icon: Scale, iconBg: 'from-purple-500 to-violet-600', section: 'closing' },
+  { to: '/history', label: 'Monthly History', bnLabel: 'মাসিক ইতিহাস', icon: History, iconBg: 'from-blue-500 to-indigo-600', section: 'closing' },
+  { to: '/reports', label: 'Reports', bnLabel: 'রিপোর্ট', icon: BarChart3, iconBg: 'from-teal-500 to-emerald-600', section: 'closing' },
+  { to: '/settings', label: 'Settings', bnLabel: 'সেটিংস', icon: Settings, iconBg: 'from-slate-600 to-slate-800', section: 'closing' },
 ];
 
 function getBillEmoji(title: string): string {
@@ -419,7 +420,14 @@ export function AppShell({
                   )
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <span
+                  className={cn(
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs',
+                    item.iconBg,
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
                 {!sidebarCollapsed && (
                   <span className="truncate">{lang === 'bn' ? item.bnLabel : item.label}</span>
                 )}
@@ -616,8 +624,13 @@ export function AppShell({
                       )
                     }
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-2xs ring-1 ring-slate-200/70">
-                      <Icon className="h-4 w-4 text-[#762BFF]" />
+                    <div
+                      className={cn(
+                        'flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs',
+                        item.iconBg,
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
                     </div>
                     <span className="line-clamp-1 text-[11px] font-semibold">
                       {lang === 'bn' ? item.bnLabel : item.label}
