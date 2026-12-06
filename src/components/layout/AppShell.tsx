@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
-  Bell,
   CalendarDays,
   Camera,
   CheckCircle2,
@@ -40,6 +39,10 @@ import { formatBdt } from '@/lib/money';
 import type { Member } from '@/types/domain';
 import { Badge, Button, FieldLabel, Modal, cn } from '@/components/ui/Primitives';
 import { AvatarCropper } from '@/components/AvatarCropper';
+import {
+  MessengerHeaderButton,
+  NotificationsHeaderBell,
+} from '@/components/layout/HeaderPopovers';
 
 interface NavItem {
   to: string;
@@ -137,7 +140,6 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const { repository, currentMember, isDemoMode, signOut, switchDemoMember, refreshProfile } =
     useAuth();
   const { lang, setLang, t } = useLanguage();
@@ -171,7 +173,7 @@ export function AppShell({
     enabled: Boolean(currentMember),
     refetchInterval: 15_000,
     queryFn: async () => {
-      if (!currentMember) return 0;
+      if (!currentMember) return { total: 0, unreadChat: 0 };
       const [msgs, anns, notifs] = await Promise.all([
         repository.listChatMessages(100),
         repository.listAnnouncements(),
@@ -187,10 +189,11 @@ export function AppShell({
         (a) => !a.read_by_member_ids.includes(currentMember.id),
       ).length;
       const unreadNotifs = notifs.filter((n) => !n.is_read).length;
-      return unreadChat + unreadAnn + unreadNotifs;
+      return { total: unreadChat + unreadAnn + unreadNotifs, unreadChat };
     },
   });
-  const commUnreadCount = commUnreadQuery.data ?? 0;
+  const commUnreadCount = commUnreadQuery.data?.total ?? 0;
+  const unreadChatCount = commUnreadQuery.data?.unreadChat ?? 0;
 
   const openProfileModal = () => {
     if (!currentMember) return;
@@ -746,22 +749,13 @@ export function AppShell({
               )}
             </button>
 
-            <button
-              type="button"
-              aria-label="Notifications"
-              title={t('Communication Center', 'যোগাযোগ কেন্দ্র')}
-              onClick={() => navigate('/communication')}
-              className="relative flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 sm:h-9 sm:w-9"
-            >
-              <Bell className="h-4 w-4" />
-              {commUnreadCount + totalBadgeCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
-                  {commUnreadCount + totalBadgeCount > 99
-                    ? '99+'
-                    : commUnreadCount + totalBadgeCount}
-                </span>
-              )}
-            </button>
+            <MessengerHeaderButton members={members} unreadChatCount={unreadChatCount} />
+
+            <NotificationsHeaderBell
+              members={members}
+              activeMonthId={activeMonthId}
+              totalBadgeCount={commUnreadCount + totalBadgeCount}
+            />
 
             {currentMember && (
               <button
